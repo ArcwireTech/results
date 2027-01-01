@@ -2,6 +2,8 @@
 
 A small result type for .NET, built on [C# unions](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/union). It needs .NET 11 and C# 15.
 
+The packages aren't on NuGet yet. Until they are, clone the repository and reference the projects.
+
 ```csharp
 public union Result<T>(T, Error) where T : notnull;
 public union Result(Success, Error);
