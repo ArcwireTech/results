@@ -10,7 +10,7 @@ public static class HttpResultExtensions
     public static HttpResult<T> ToHttpResult<T>(this Result<T> result) where T : notnull => new(result);
 
     /// <summary>
-    /// Returns 204, or a problem details response for the error. Choose a different success response with the
+    /// Returns 200 with no body, or a problem details response for the error. Choose a different success response with the
     /// methods on <see cref="HttpResult"/>, such as <c>.Accepted()</c>.
     /// </summary>
     public static HttpResult ToHttpResult(this Result result) => new(result);

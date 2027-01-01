@@ -132,7 +132,7 @@ The codes are FluentValidation's own, such as `NotEmptyValidator`. If a client r
 app.MapGet("/orders/{id:int}", (int id, OrderService orders) => orders.Get(id).ToHttpResult());
 ```
 
-Success is a 200 with the value, or a 204 for a plain `Result`. To send something else, choose it after `ToHttpResult()`:
+Success is always a 200, with the value if there is one. To send something else, choose it after `ToHttpResult()`:
 
 ```csharp
 orders.Place(command).ToHttpResult().Created(order => $"/orders/{order.Id}")  // 201 with its URL
@@ -202,7 +202,7 @@ They cover `Result`, `Result<T>`, tasks that return one, and your own unions if 
 | `result.Value` | the value from the `switch` or `TryGet`. Don't use `.Value`, which is the untyped contents of the union |
 | `ToMinimalApiResult()` and `ToActionResult()` | `ToHttpResult()`. A controller action returns `IResult` |
 | `Result<T>.Created(value, location)` | `value`, then `.ToHttpResult().Created(…)` in the endpoint |
-| `Result.NoContent()` | `Result.Success` |
+| `Result.NoContent()` | `Result.Success`, then `.ToHttpResult().NoContent()` in the endpoint |
 
 There is no equivalent of:
 

@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Http.Metadata;
 namespace Arcwire.Results.AspNetCore;
 
 /// <summary>
-/// The response for a <see cref="Result"/>. It is a 204 unless one of these methods chooses something else.
+/// The response for a <see cref="Result"/>. It is a 200 with no body unless one of these methods chooses something else.
 /// They only change the response for success: an error is always sent as problem details.
 /// </summary>
 public sealed class HttpResult : IResult, IEndpointMetadataProvider
@@ -16,7 +16,7 @@ public sealed class HttpResult : IResult, IEndpointMetadataProvider
 
     internal HttpResult(Result result) => _result = result;
 
-    /// <summary>200 with no body.</summary>
+    /// <summary>200 with no body. This is the default.</summary>
     public Results<Ok, ErrorHttpResult> Ok() => As(() => TypedResults.Ok());
 
     /// <summary>201 with no body, and the URL of what was created.</summary>
@@ -27,7 +27,7 @@ public sealed class HttpResult : IResult, IEndpointMetadataProvider
     public Results<Accepted, ErrorHttpResult> Accepted(string? location = null) =>
         As(() => TypedResults.Accepted(location));
 
-    /// <summary>204. This is the default.</summary>
+    /// <summary>204, which tells the client not to expect a body.</summary>
     public Results<NoContent, ErrorHttpResult> NoContent() => As(() => TypedResults.NoContent());
 
     /// <summary>Any other response. Use <c>TypedResults</c> so that OpenAPI can describe it.</summary>
@@ -35,8 +35,8 @@ public sealed class HttpResult : IResult, IEndpointMetadataProvider
         _result.TryGetError(out var error) ? error.ToProblem() : success();
 
     /// <inheritdoc/>
-    public Task ExecuteAsync(HttpContext httpContext) => NoContent().ExecuteAsync(httpContext);
+    public Task ExecuteAsync(HttpContext httpContext) => Ok().ExecuteAsync(httpContext);
 
     static void IEndpointMetadataProvider.PopulateMetadata(MethodInfo method, EndpointBuilder builder) =>
-        EndpointMetadata.Populate<Results<NoContent, ErrorHttpResult>>(method, builder);
+        EndpointMetadata.Populate<Results<Ok, ErrorHttpResult>>(method, builder);
 }

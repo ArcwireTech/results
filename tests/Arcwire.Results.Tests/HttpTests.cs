@@ -45,7 +45,7 @@ public class HttpTests
                 { http.Accepted(id => $"/jobs/{id}"), 202, "/jobs/5", "" },
                 { http.NoContent(), 204, null, "" },
                 { http.As(id => TypedResults.Text($"Order {id}")), 200, null, "Order 5" },
-                { empty, 204, null, "" },
+                { empty, 200, null, "" },
                 { empty.Ok(), 200, null, "" },
                 { empty.Created("/orders/5"), 201, "/orders/5", "" },
                 { empty.Accepted(), 202, null, "" },
@@ -94,7 +94,7 @@ public class HttpTests
     [InlineData("PUT", "/orders/9/quantity/3", HttpStatusCode.NotFound)]
     [InlineData("POST", "/orders/3", HttpStatusCode.Created)]
     [InlineData("POST", "/orders/0", HttpStatusCode.BadRequest)]
-    [InlineData("POST", "/orders/1/shipment", HttpStatusCode.NoContent)]
+    [InlineData("POST", "/orders/1/shipment", HttpStatusCode.OK)]
     [InlineData("POST", "/orders/2/shipment", HttpStatusCode.Conflict)]
     [InlineData("DELETE", "/orders/1", HttpStatusCode.NoContent)]
     [InlineData("DELETE", "/orders/2", HttpStatusCode.Conflict)]
@@ -163,7 +163,7 @@ public class HttpTests
     [Theory]
     [InlineData("/orders/{id}", "get", "200")]
     [InlineData("/orders/{quantity}", "post", "201")]
-    [InlineData("/orders/{id}/shipment", "post", "204")]
+    [InlineData("/orders/{id}/shipment", "post", "200")]
     public async Task OpenApi_describes_the_success_and_the_errors(string path, string method, string success)
     {
         await using var app = new WebApplicationFactory<OrderService>();
