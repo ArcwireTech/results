@@ -13,6 +13,8 @@ public class ResultTests
         Conflict => "conflict",
         Forbidden => "forbidden",
         Failure => "failure",
+        RateLimited => "rate limited",
+        Unavailable => "unavailable",
     };
 
     [Fact]

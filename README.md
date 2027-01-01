@@ -22,6 +22,8 @@ public Result<Order> Get(int id) =>
 | `NotFound` | It doesn't exist | One `ErrorDetail` |
 | `Forbidden` | The caller isn't allowed to do this | One `ErrorDetail` |
 | `Failure` | It is expected, and nothing else fits | One `ErrorDetail` |
+| `RateLimited` | The caller has reached a limit | One `ErrorDetail`, and a `RetryAfter` if known |
+| `Unavailable` | A dependency failed, or its circuit breaker is open | One `ErrorDetail`, and a `RetryAfter` if known |
 | `Invalid` | The input is wrong, whatever the current state is | One or more |
 | `Conflict` | The input is fine, but the current state doesn't allow it | One or more |
 
@@ -88,6 +90,16 @@ catch (DbUpdateConcurrencyException ex)
 }
 ```
 
+A dependency failing works the same way. With [Polly](https://www.pollydocs.org/), an open circuit breaker throws, and can say how long it will stay open:
+
+```csharp
+catch (BrokenCircuitException ex)
+{
+    logger.LogWarning(ex, "Payments circuit is open");
+    return new Unavailable("Payments aren't available right now.", ex.RetryAfter);
+}
+```
+
 ## FluentValidation
 
 `Arcwire.Results.FluentValidation` runs a validator and returns the input, or one `Invalid` with every failure:
@@ -100,7 +112,7 @@ Use `CheckAsync` for validators with async rules. Only failures with a severity 
 
 ## ASP.NET Core
 
-`Arcwire.Results.AspNetCore` turns a result into a minimal API response, with errors as problem details (`Invalid` is 400, `Forbidden` 403, `NotFound` 404, `Conflict` 409 and `Failure` 422):
+`Arcwire.Results.AspNetCore` turns a result into a minimal API response, with errors as problem details (`Invalid` is 400, `Forbidden` 403, `NotFound` 404, `Conflict` 409, `Failure` 422, `RateLimited` 429 and `Unavailable` 503):
 
 ```csharp
 app.MapGet("/orders/{id:int}", (int id, OrderService orders) => orders.Get(id).ToHttpResult());
@@ -125,7 +137,7 @@ app.MapGet("/orders/{id:int}", (int id, OrderService orders) => orders.Get(id).T
 | --- | --- |
 | `Result<T>.Success(value)` | `value` |
 | `Result.Success()` | `new Success()` |
-| `Result<T>.NotFound("…")`, and the same for `Conflict` and `Forbidden` | `new NotFound("…")` and so on |
+| `Result<T>.NotFound("…")`, and the same for `Conflict`, `Forbidden` and `Unavailable` | `new NotFound("…")` and so on |
 | `Result<T>.Invalid(new ValidationError(id, message))` | `new Invalid(new ErrorDetail(id, message))` |
 | `Result<T>.Error("…")` | `new Failure("…")` |
 | `result.Status` and `result.IsSuccess` | `switch`, or `TryGet` |
@@ -134,7 +146,7 @@ app.MapGet("/orders/{id:int}", (int id, OrderService orders) => orders.Get(id).T
 
 There is no equivalent of:
 
-- **`CriticalError` and `Unavailable`:** throw an exception.
+- **`CriticalError`:** throw an exception.
 - **`Unauthorized`:** authentication happens before the service is called.
 - **`Created` and `NoContent`:** choose those in the endpoint.
 - **Success messages and validation severity:** see [warnings](#warnings-and-exceptions).

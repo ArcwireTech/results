@@ -18,6 +18,13 @@ public class ErrorTests
     }
 
     [Fact]
+    public void An_error_that_may_pass_can_say_when_to_try_again()
+    {
+        Assert.Null(new RateLimited("slow down").RetryAfter);
+        Assert.Equal(TimeSpan.FromSeconds(30), new Unavailable("down", TimeSpan.FromSeconds(30)).RetryAfter);
+    }
+
+    [Fact]
     public void Several_details_are_kept_and_their_messages_joined()
     {
         var error = new Invalid(new("quantity", "Too few."), new("postcode", "Missing."));

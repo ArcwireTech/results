@@ -17,6 +17,8 @@ public class HttpTests
         { new NotFound("message"), 404 },
         { new Conflict("message"), 409 },
         { new Failure("message"), 422 },
+        { new RateLimited("message"), 429 },
+        { new Unavailable("message"), 503 },
     };
 
     [Theory]

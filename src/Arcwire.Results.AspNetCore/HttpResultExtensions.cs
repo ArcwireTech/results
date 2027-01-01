@@ -25,6 +25,8 @@ public static class HttpResultExtensions
         NotFound => Problem(error, StatusCodes.Status404NotFound),
         Conflict => Problem(error, StatusCodes.Status409Conflict),
         Failure => Problem(error, StatusCodes.Status422UnprocessableEntity),
+        RateLimited => Problem(error, StatusCodes.Status429TooManyRequests),
+        Unavailable => Problem(error, StatusCodes.Status503ServiceUnavailable),
     };
 
     private static ProblemHttpResult Problem(Error error, int statusCode) =>
