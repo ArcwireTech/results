@@ -39,7 +39,7 @@ public sealed class ErrorHttpResult : IResult, IEndpointMetadataProvider, IStatu
         {
             Status = statusCode,
             Detail = error.Message,
-            Errors = [.. details.Select(detail => new ErrorProblemItem(detail.Field, detail.Message, detail.Code))],
+            Errors = [.. details.Select(detail => new ErrorProblemItem(FieldName.ToJson(detail.Field), detail.Message, detail.Code))],
         };
     }
 

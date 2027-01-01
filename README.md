@@ -110,6 +110,8 @@ public Result<Order> Place(PlaceOrder command) => validator.Check(command).Bind(
 
 Use `CheckAsync` for validators with async rules. Only failures with a severity of `Error` count, so a rule marked as a warning doesn't fail the check. Call the validator yourself if you need those.
 
+The codes are FluentValidation's own, such as `NotEmptyValidator`. If a client relies on one, set it with `WithErrorCode`.
+
 ## ASP.NET Core
 
 `Arcwire.Results.AspNetCore` turns a result into a minimal API response, with errors as problem details (`Invalid` is 400, `Forbidden` 403, `NotFound` 404, `Conflict` 409, `Failure` 422, `RateLimited` 429 and `Unavailable` 503):
@@ -133,6 +135,8 @@ Every error has the same body, with each detail in `errors`:
   ]
 }
 ```
+
+Field names are converted to camel case to match the JSON, so `Lines[0].Sku` becomes `lines[0].sku`.
 
 This isn't the shape that ASP.NET Core uses for its own validation errors, so a client can't read it as `HttpValidationProblemDetails`. Use `ErrorProblemDetails` instead. `RetryAfter` is sent as a `Retry-After` header.
 

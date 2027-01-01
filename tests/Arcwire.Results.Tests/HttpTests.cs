@@ -69,6 +69,15 @@ public class HttpTests
             body["errors"]!.ToJsonString());
     }
 
+    [Theory]
+    [InlineData("Quantity", "quantity")]
+    [InlineData("quantity", "quantity")]
+    [InlineData("Lines[0].Sku", "lines[0].sku")]
+    [InlineData("SKU[0]", "sku[0]")]
+    [InlineData("Prices[GBP].Amount", "prices[GBP].amount")]
+    public void Field_names_match_the_json(string field, string expected) =>
+        Assert.Equal(expected, new Invalid(new ErrorDetail(field, "message")).ToProblem().Value.Errors[0].Field);
+
     [Fact]
     public async Task Retry_after_is_sent_in_whole_seconds_when_it_is_known()
     {
