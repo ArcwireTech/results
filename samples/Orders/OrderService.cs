@@ -2,11 +2,6 @@ using Arcwire.Results;
 
 namespace Orders;
 
-public sealed record Order(int Id, int Quantity, bool Shipped = false);
-
-// The only two things that can go wrong when cancelling, and the compiler knows it.
-public union CancelOrderResult(Order, NotFound, Conflict);
-
 public sealed class OrderService
 {
     private readonly Dictionary<int, Order> _orders = new()
