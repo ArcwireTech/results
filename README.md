@@ -4,9 +4,10 @@ A small result type for .NET, built on [C# unions](https://learn.microsoft.com/d
 
 ```csharp
 public union Result<T>(T, Error) where T : notnull;
+public union Result(Success, Error);
 ```
 
-A result is either a value or an error. `Error` is a [closed](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/closed) record, so the compiler knows every error there is and checks that a `switch` handles them all.
+A result is either a value or an error, and `Result` is for when there is no value to return. `Error` is a [closed](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/closed) record, so the compiler knows every error there is and checks that a `switch` handles them all.
 
 ## Returning a result
 
@@ -39,7 +40,12 @@ return new Invalid(
 
 With two strings, the field comes first. `Invalid` and `Conflict` throw if they are given no details.
 
-For a method with nothing to return, use `Result<Success>` and `return new Success();`.
+For a method with nothing to return, use `Result`:
+
+```csharp
+public Result Delete(int id) =>
+    _orders.Remove(id) ? Result.Success : new NotFound($"Order {id} doesn't exist.");
+```
 
 ## Using a result
 
@@ -56,6 +62,12 @@ var message = result switch
 if (!Get(id).TryGet(out var order, out var error))
 {
     return error;
+}
+
+// Return early from a Result, which has no value
+if (Delete(id).TryGetError(out var problem))
+{
+    return problem;
 }
 
 // Chain steps, stopping at the first error
@@ -120,6 +132,17 @@ The codes are FluentValidation's own, such as `NotEmptyValidator`. If a client r
 app.MapGet("/orders/{id:int}", (int id, OrderService orders) => orders.Get(id).ToHttpResult());
 ```
 
+Success is a 200 with the value, or a 204 for a plain `Result`. To send something else, choose it after `ToHttpResult()`:
+
+```csharp
+orders.Place(command).ToHttpResult().Created(order => $"/orders/{order.Id}")  // 201 with its URL
+orders.Queue(command).ToHttpResult().Accepted()                               // 202, not finished yet
+orders.Update(command).ToHttpResult().NoContent()                             // 204, leaving the value out
+orders.Invoice(id).ToHttpResult().As(pdf => TypedResults.File(pdf))           // anything else
+```
+
+These only change the response for success. An error is always sent as problem details.
+
 `error.ToProblem()` converts a single error, for endpoints that switch on their own union. An error's details are returned to the caller, so don't put internal information in them.
 
 Every error has the same body, with each detail in `errors`:
@@ -153,8 +176,9 @@ The compiler checks `switch` expressions. The package comes with analysers for s
 | ARC001 | Warning | A result that is ignored, so a failure would go unnoticed. Assign it to `_` if that is deliberate |
 | ARC002 | Warning | A `switch` statement that misses a case |
 | ARC003 | Suggestion | Reading `.Value`, which is untyped and may be an error |
+| ARC004 | Warning | An endpoint or controller action that returns a result without `ToHttpResult()`, so an error would be sent as a 200 |
 
-They cover `Result<T>`, tasks that return one, and your own unions if one of the cases is an `Error`. Change a severity in `.editorconfig`, such as `dotnet_diagnostic.ARC001.severity = error`.
+They cover `Result`, `Result<T>`, tasks that return one, and your own unions if one of the cases is an `Error`. Change a severity in `.editorconfig`, such as `dotnet_diagnostic.ARC001.severity = error`.
 
 ## Things to know
 
@@ -170,21 +194,22 @@ They cover `Result<T>`, tasks that return one, and your own unions if one of the
 | Ardalis.Result | Arcwire.Results |
 | --- | --- |
 | `Result<T>.Success(value)` | `value` |
-| `Result.Success()` | `new Success()` |
+| `Result.Success()` | `Result.Success` |
 | `Result<T>.NotFound("…")`, and the same for `Conflict`, `Forbidden` and `Unavailable` | `new NotFound("…")` and so on |
 | `Result<T>.Invalid(new ValidationError(id, message))` | `new Invalid(new ErrorDetail(id, message))` |
 | `Result<T>.Error("…")` | `new Failure("…")` |
 | `result.Status` and `result.IsSuccess` | `switch`, or `TryGet` |
 | `result.Value` | the value from the `switch` or `TryGet`. Don't use `.Value`, which is the untyped contents of the union |
-| `ToMinimalApiResult()` | `ToHttpResult()` |
+| `ToMinimalApiResult()` and `ToActionResult()` | `ToHttpResult()`. A controller action returns `IResult` |
+| `Result<T>.Created(value, location)` | `value`, then `.ToHttpResult().Created(…)` in the endpoint |
+| `Result.NoContent()` | `Result.Success` |
 
 There is no equivalent of:
 
 - **`CriticalError`:** throw an exception.
 - **`Unauthorized`:** authentication happens before the service is called.
-- **`Created` and `NoContent`:** choose those in the endpoint.
 - **Success messages and validation severity:** see [warnings](#warnings-and-exceptions).
-- **Correlation IDs, paged results and the MVC filters.**
+- **Correlation IDs, paged results and the MVC filters.** ARC004 reports an action that isn't converted.
 
 ## Building
 

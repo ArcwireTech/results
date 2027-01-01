@@ -11,6 +11,7 @@ public class AnalyzerTests
 
     [Theory]
     [InlineData("void M(Func<Result<int>> f) { f(); }")]
+    [InlineData("void M(Func<Result> f) { f(); }")]
     [InlineData("void M(Func<CancelOrderResult> f) { f(); }")]
     [InlineData("async Task M(Func<Task<Result<int>>> f) { await f(); }")]
     [InlineData("async Task M(Func<Task<Result<int>>> f) { await f().ConfigureAwait(false); }")]
@@ -30,6 +31,7 @@ public class AnalyzerTests
     [Theory]
     [InlineData("void M(Result<Order> r) { switch (r) { case Order: break; case NotFound: break; } }")]
     [InlineData("void M(Result<Order> r) { switch (r) { case Error: break; } }")]
+    [InlineData("void M(Result r) { switch (r) { case Success: break; } }")]
     [InlineData("void M(Result<Order> r) { switch (r) { case Order { Shipped: true }: break; case Error: break; } }")]
     [InlineData("void M(Result<Order> r) { switch (r) { case Order o when o.Shipped: break; case Error: break; } }")]
     [InlineData("void M(CancelOrderResult r) { switch (r) { case Order: break; case NotFound: break; } }")]
@@ -53,6 +55,25 @@ public class AnalyzerTests
     [InlineData("bool M(Result<int> r) => r is NotFound && r.TryGet(out _, out _);")]
     public Task Suggests_an_alternative_to_the_untyped_value(string code, params string[] expected) => Expect(code, expected);
 
+    [Theory]
+    [InlineData("void M(WebApplication app, Func<Result<int>> f) { app.MapGet(\"/\", () => f()); }")]
+    [InlineData("void M(WebApplication app, Func<Result> f) { app.MapPost(\"/\", f); }")]
+    [InlineData("void M(WebApplication app, Func<Task<Result<int>>> f) { app.MapGet(\"/\", async () => await f()); }")]
+    [InlineData("void M(WebApplication app) { app.MapGroup(\"/x\").MapDelete(\"/\", Get); } static Result<int> Get() => 1;")]
+    [InlineData("void M(WebApplication app, Func<CancelOrderResult> f) { app.MapPut(\"/\", (int id) => f()); }")]
+    [InlineData("public class Orders : ControllerBase { public Result<int> Get() => 1; }")]
+    [InlineData("public class Orders : ControllerBase { public async Task<Result> Get() { await Task.Yield(); return Result.Success; } }")]
+    public Task Reports_an_endpoint_that_returns_a_result(string code) => Expect(code, "ARC004");
+
+    [Theory]
+    [InlineData("void M(WebApplication app, Func<Result<int>> f) { app.MapGet(\"/\", () => f().ToHttpResult()); }")]
+    [InlineData("void M(WebApplication app, Func<Result> f) { app.MapPost(\"/\", () => f().ToHttpResult().Accepted()); }")]
+    [InlineData("void M(WebApplication app) { app.MapGet(\"/\", () => 1); }")]
+    [InlineData("public class Orders : ControllerBase { public IResult Get() => ((Result<int>)1).ToHttpResult(); }")]
+    [InlineData("public class Orders : ControllerBase { [NonAction] public Result<int> Get() => 1; private Result Other() => Result.Success; }")]
+    [InlineData("public class Orders { public Result<int> Get() => 1; }")]
+    public Task Allows_an_endpoint_that_converts_its_result(string code) => Expect(code);
+
     [Fact]
     public async Task The_message_names_what_is_missing()
     {
@@ -70,7 +91,7 @@ public class AnalyzerTests
         Assert.DoesNotContain(compilation.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
 
         return await compilation
-            .WithAnalyzers([new IgnoredResultAnalyzer(), new IncompleteSwitchAnalyzer(), new UntypedValueAnalyzer()])
+            .WithAnalyzers([new IgnoredResultAnalyzer(), new IncompleteSwitchAnalyzer(), new UntypedValueAnalyzer(), new UnconvertedEndpointAnalyzer()])
             .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
     }
 }

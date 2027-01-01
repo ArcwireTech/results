@@ -4,7 +4,6 @@ using System.Text.Json.Nodes;
 using Arcwire.Results.AspNetCore;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,11 +29,60 @@ public class HttpTests
     public void Each_error_has_a_status_code(Error error, int expected) =>
         Assert.Equal(expected, error.ToProblem().StatusCode);
 
-    [Fact]
-    public void Success_without_a_value_is_204()
+    public static TheoryData<IResult, int, string?, string> Successes
     {
-        Result<Success> result = new Success();
-        Assert.IsType<NoContent>(result.ToHttpResult().Result);
+        get
+        {
+            Result<int> value = 5;
+            var (http, empty) = (value.ToHttpResult(), Result.Success.ToHttpResult());
+
+            return new()
+            {
+                { http, 200, null, "5" },
+                { http.Ok(), 200, null, "5" },
+                { http.Created(id => $"/orders/{id}"), 201, "/orders/5", "5" },
+                { http.Accepted(), 202, null, "" },
+                { http.Accepted(id => $"/jobs/{id}"), 202, "/jobs/5", "" },
+                { http.NoContent(), 204, null, "" },
+                { http.As(id => TypedResults.Text($"Order {id}")), 200, null, "Order 5" },
+                { empty, 204, null, "" },
+                { empty.Ok(), 200, null, "" },
+                { empty.Created("/orders/5"), 201, "/orders/5", "" },
+                { empty.Accepted(), 202, null, "" },
+                { empty.Accepted("/jobs/5"), 202, "/jobs/5", "" },
+                { empty.NoContent(), 204, null, "" },
+                { empty.As(() => TypedResults.Text("Done")), 200, null, "Done" },
+            };
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Successes), DisableDiscoveryEnumeration = true)]
+    public async Task The_success_response_can_be_chosen(IResult result, int status, string? location, string body)
+    {
+        var (response, actual) = await Send(result);
+
+        Assert.Equal(status, response.StatusCode);
+        Assert.Equal(location, (string?)response.Headers.Location);
+        Assert.Equal(body, actual);
+    }
+
+    [Fact]
+    public async Task An_error_is_never_sent_as_the_chosen_success()
+    {
+        Result<int> value = new NotFound("message");
+        Result empty = new NotFound("message");
+        var (http, none) = (value.ToHttpResult(), empty.ToHttpResult());
+        static string Fail(int id) => throw new InvalidOperationException("Only for success.");
+
+        foreach (var result in new IResult[]
+        {
+            http, http.Ok(), http.Created(Fail), http.Accepted(Fail), http.NoContent(), http.As(id => TypedResults.Text(Fail(id))),
+            none, none.Ok(), none.Created("/"), none.Accepted(), none.NoContent(), none.As(() => TypedResults.Text(Fail(0))),
+        })
+        {
+            Assert.Equal(404, (await Send(result)).Response.StatusCode);
+        }
     }
 
     [Theory]
@@ -44,6 +92,10 @@ public class HttpTests
     [InlineData("PUT", "/orders/1/quantity/0", HttpStatusCode.BadRequest)]
     [InlineData("PUT", "/orders/2/quantity/3", HttpStatusCode.Conflict)]
     [InlineData("PUT", "/orders/9/quantity/3", HttpStatusCode.NotFound)]
+    [InlineData("POST", "/orders/3", HttpStatusCode.Created)]
+    [InlineData("POST", "/orders/0", HttpStatusCode.BadRequest)]
+    [InlineData("POST", "/orders/1/shipment", HttpStatusCode.NoContent)]
+    [InlineData("POST", "/orders/2/shipment", HttpStatusCode.Conflict)]
     [InlineData("DELETE", "/orders/1", HttpStatusCode.NoContent)]
     [InlineData("DELETE", "/orders/2", HttpStatusCode.Conflict)]
     [InlineData("DELETE", "/orders/9", HttpStatusCode.NotFound)]
@@ -108,21 +160,30 @@ public class HttpTests
         Assert.Equal([new ErrorProblemItem("quantity", "Only 3 left.", "stock")], body!.Errors);
     }
 
-    [Fact]
-    public async Task OpenApi_describes_the_errors()
+    [Theory]
+    [InlineData("/orders/{id}", "get", "200")]
+    [InlineData("/orders/{quantity}", "post", "201")]
+    [InlineData("/orders/{id}/shipment", "post", "204")]
+    public async Task OpenApi_describes_the_success_and_the_errors(string path, string method, string success)
     {
         await using var app = new WebApplicationFactory<OrderService>();
         using var client = app.CreateClient();
 
         var document = JsonNode.Parse(
             await client.GetStringAsync("/openapi/v1.json", TestContext.Current.CancellationToken))!;
-        var responses = document["paths"]!["/orders/{id}"]!["get"]!["responses"]!.AsObject();
+        var responses = document["paths"]![path]![method]!["responses"]!.AsObject();
 
-        Assert.Equal(["200", "400", "403", "404", "409", "422", "429", "503"], responses.Select(r => r.Key).Order());
+        Assert.Equal([success, "400", "403", "404", "409", "422", "429", "503"], responses.Select(r => r.Key).Order());
         Assert.NotNull(document["components"]!["schemas"]!["ErrorProblemDetails"]!["properties"]!["errors"]);
     }
 
     private static async Task<(HttpResponse Response, JsonNode Body)> Execute(Error error)
+    {
+        var (response, body) = await Send(error.ToProblem());
+        return (response, JsonNode.Parse(body)!);
+    }
+
+    private static async Task<(HttpResponse Response, string Body)> Send(IResult result)
     {
         var context = new DefaultHttpContext
         {
@@ -130,9 +191,9 @@ public class HttpTests
         };
         context.Response.Body = new MemoryStream();
 
-        await error.ToProblem().ExecuteAsync(context);
+        await result.ExecuteAsync(context);
 
         context.Response.Body.Position = 0;
-        return (context.Response, JsonNode.Parse(context.Response.Body)!);
+        return (context.Response, await new StreamReader(context.Response.Body).ReadToEndAsync());
     }
 }

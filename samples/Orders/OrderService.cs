@@ -13,6 +13,35 @@ public sealed class OrderService
     public Result<Order> Get(int id) =>
         _orders.TryGetValue(id, out var order) ? order : new NotFound($"Order {id} doesn't exist.");
 
+    public Result<Order> Place(int quantity)
+    {
+        if (quantity < 1)
+        {
+            return new Invalid(new ErrorDetail("quantity", "Order at least one."));
+        }
+
+        var order = new Order(_orders.Keys.Max() + 1, quantity);
+        _orders.Add(order.Id, order);
+        return order;
+    }
+
+    // Nothing to return, so this is a Result with no type.
+    public Result Ship(int id)
+    {
+        if (!Get(id).TryGet(out var order, out var error))
+        {
+            return error;
+        }
+
+        if (order.Shipped)
+        {
+            return new Conflict($"Order {id} has already shipped.");
+        }
+
+        _orders[id] = order with { Shipped = true };
+        return Result.Success;
+    }
+
     public Result<Order> ChangeQuantity(int id, int quantity)
     {
         if (quantity < 1)

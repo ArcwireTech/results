@@ -16,6 +16,12 @@ app.MapGet("/orders/{id:int}", (int id, OrderService orders) =>
 app.MapPut("/orders/{id:int}/quantity/{quantity:int}", (int id, int quantity, OrderService orders) =>
     orders.ChangeQuantity(id, quantity).ToHttpResult());
 
+app.MapPost("/orders/{quantity:int}", (int quantity, OrderService orders) =>
+    orders.Place(quantity).ToHttpResult().Created(order => $"/orders/{order.Id}"));
+
+app.MapPost("/orders/{id:int}/shipment", (int id, OrderService orders) =>
+    orders.Ship(id).ToHttpResult());
+
 app.MapDelete("/orders/{id:int}", IResult (int id, OrderService orders) =>
     orders.Cancel(id) switch
     {

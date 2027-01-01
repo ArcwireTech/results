@@ -13,6 +13,10 @@ internal static class TestCompilation
             using System.Collections.Generic;
             using System.Threading.Tasks;
             using Arcwire.Results;
+            using Arcwire.Results.AspNetCore;
+            using Microsoft.AspNetCore.Builder;
+            using Microsoft.AspNetCore.Http;
+            using Microsoft.AspNetCore.Mvc;
 
             public record Order(int Id, bool Shipped);
             public union CancelOrderResult(Order, NotFound, Conflict);
