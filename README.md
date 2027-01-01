@@ -144,6 +144,18 @@ OpenAPI describes all of the errors for an endpoint that returns `ToHttpResult()
 
 [samples/Orders](samples/Orders) is a working API that uses all of this.
 
+## Analysers
+
+The compiler checks `switch` expressions. The package comes with analysers for some mistakes that it doesn't check:
+
+| Rule | Severity | Reports |
+| --- | --- | --- |
+| ARC001 | Warning | A result that is ignored, so a failure would go unnoticed. Assign it to `_` if that is deliberate |
+| ARC002 | Warning | A `switch` statement that misses a case |
+| ARC003 | Suggestion | Reading `.Value`, which is untyped and may be an error |
+
+They cover `Result<T>`, tasks that return one, and your own unions if one of the cases is an `Error`. Change a severity in `.editorconfig`, such as `dotnet_diagnostic.ARC001.severity = error`.
+
 ## Things to know
 
 - **Exhaustiveness is a warning.** Add `<WarningsAsErrors>CS8509</WarningsAsErrors>` to your project to make a missing case fail the build.
