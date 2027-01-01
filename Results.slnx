@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Arcwire.Results/Arcwire.Results.csproj" />
+    <Project Path="src/Arcwire.Results.AspNetCore/Arcwire.Results.AspNetCore.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/Orders/Orders.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Arcwire.Results.Tests/Arcwire.Results.Tests.csproj" />
+  </Folder>
+</Solution>

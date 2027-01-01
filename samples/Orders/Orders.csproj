@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="../../src/Arcwire.Results.AspNetCore/Arcwire.Results.AspNetCore.csproj" />
+  </ItemGroup>
+</Project>
