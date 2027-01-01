@@ -23,23 +23,23 @@ public sealed class ErrorHttpResult : IResult, IEndpointMetadataProvider, IStatu
 
     internal ErrorHttpResult(Error error)
     {
-        var (statusCode, details, retryAfter) = error switch
+        (StatusCode, var code, var details, RetryAfter) = error switch
         {
-            Invalid e => (StatusCodes.Status400BadRequest, e.Details, (TimeSpan?)null),
-            Forbidden e => (StatusCodes.Status403Forbidden, [e.Detail], null),
-            NotFound e => (StatusCodes.Status404NotFound, [e.Detail], null),
-            Conflict e => (StatusCodes.Status409Conflict, e.Details, null),
-            Failure e => (StatusCodes.Status422UnprocessableEntity, [e.Detail], null),
-            RateLimited e => (StatusCodes.Status429TooManyRequests, [e.Detail], e.RetryAfter),
-            Unavailable e => (StatusCodes.Status503ServiceUnavailable, [e.Detail], e.RetryAfter),
+            Invalid e => (StatusCodes.Status400BadRequest, (IErrorCode?)null, e.Details, (TimeSpan?)null),
+            Conflict e => (StatusCodes.Status409Conflict, null, e.Details, null),
+            Forbidden e => (StatusCodes.Status403Forbidden, e.Code, [], null),
+            NotFound e => (StatusCodes.Status404NotFound, e.Code, [], null),
+            Failure e => (StatusCodes.Status422UnprocessableEntity, e.Code, [], null),
+            RateLimited e => (StatusCodes.Status429TooManyRequests, e.Code, [], e.RetryAfter),
+            Unavailable e => (StatusCodes.Status503ServiceUnavailable, e.Code, [], e.RetryAfter),
         };
 
-        StatusCode = statusCode;
-        RetryAfter = retryAfter;
         Value = new ErrorResponse
         {
-            Status = statusCode,
+            Status = StatusCode,
+            Title = code?.Title,
             Detail = error.Message,
+            Code = code?.Value,
             Errors =
             [
                 .. details.Select(detail => new ErrorResponseItem(
@@ -69,14 +69,19 @@ public sealed class ErrorHttpResult : IResult, IEndpointMetadataProvider, IStatu
             httpContext.Response.Headers.RetryAfter = seconds.ToString("F0", CultureInfo.InvariantCulture);
         }
 
-        // The list goes out as an extension because a controller's problem details writer copies the
+        // These go out as extensions because a controller's problem details writer copies the
         // standard properties and the extensions, and would drop a property of a derived type.
-        var problem = new ProblemDetails
+        var problem = new ProblemDetails { Status = Value.Status, Title = Value.Title, Detail = Value.Detail };
+
+        if (Value.Code is not null)
         {
-            Status = Value.Status,
-            Detail = Value.Detail,
-            Extensions = { ["errors"] = Value.Errors },
-        };
+            problem.Extensions["code"] = Value.Code;
+        }
+
+        if (Value.Errors.Count > 0)
+        {
+            problem.Extensions["errors"] = Value.Errors;
+        }
 
         return TypedResults.Problem(problem).ExecuteAsync(httpContext);
     }

@@ -2,29 +2,20 @@ using System.Collections;
 
 namespace Arcwire.Results;
 
-/// <summary>
-/// A copy of the details, so they can't change after the error is created. It compares and prints by
-/// content, which the error records then do too.
-/// </summary>
+/// <summary>A list that compares and prints by content, which the error records then do too.</summary>
 internal sealed class ErrorDetailList : IReadOnlyList<ErrorDetail>, IEquatable<ErrorDetailList>
 {
+    public static readonly ErrorDetailList Empty = new([]);
+
     private readonly ErrorDetail[] _details;
 
-    public ErrorDetailList(IReadOnlyList<ErrorDetail> details)
-    {
-        ArgumentNullException.ThrowIfNull(details);
-
-        _details = [.. details];
-
-        if (_details.Length == 0)
-        {
-            throw new ArgumentException("An error needs at least one detail.", nameof(details));
-        }
-    }
+    private ErrorDetailList(ErrorDetail[] details) => _details = details;
 
     public int Count => _details.Length;
 
     public ErrorDetail this[int index] => _details[index];
+
+    public static ErrorDetailList Append(IReadOnlyList<ErrorDetail> details, ErrorDetail detail) => new([.. details, detail]);
 
     public IEnumerator<ErrorDetail> GetEnumerator() => _details.AsEnumerable().GetEnumerator();
 

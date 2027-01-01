@@ -18,27 +18,28 @@ public Result<Order> Get(int id) =>
     _orders.TryGetValue(id, out var order) ? order : new NotFound($"Order {id} doesn't exist.");
 ```
 
-| Error | Use it when | Holds |
+| Error | Use it when | Can have |
 | --- | --- | --- |
-| `NotFound` | It doesn't exist | One `ErrorDetail` |
-| `Forbidden` | The caller isn't allowed to do this | One `ErrorDetail` |
-| `Failure` | It is expected, and nothing else fits | One `ErrorDetail` |
-| `RateLimited` | The caller has reached a limit | One `ErrorDetail`, and a `RetryAfter` if known |
-| `Unavailable` | A dependency failed, or its circuit breaker is open | One `ErrorDetail`, and a `RetryAfter` if known |
-| `Invalid` | The input is wrong, whatever the current state is | One or more |
-| `Conflict` | The input is fine, but the current state doesn't allow it | One or more |
+| `NotFound` | It doesn't exist | A code |
+| `Forbidden` | The caller isn't allowed to do this | A code |
+| `Failure` | It is expected, and nothing else fits | A code |
+| `RateLimited` | The caller has reached a limit | A code and a `RetryAfter` |
+| `Unavailable` | A dependency failed, or its circuit breaker is open | A code and a `RetryAfter` |
+| `Invalid` | The input is wrong, whatever the current state is | Details, each with a field and a code |
+| `Conflict` | The input is fine, but the current state doesn't allow it | Details, each with a field and a code |
 
-An `ErrorDetail` has a message, and can have a field and a code. A plain string converts to one:
+Every error has a message. `Invalid` and `Conflict` can also say everything that is wrong, one detail at a time:
 
 ```csharp
 return new NotFound("Order 9 doesn't exist.");
 
-return new Invalid(
-    new ErrorDetail("quantity", "Order at least one."),
-    new ErrorDetail("postcode", "Enter a postcode."));
+return new Invalid("The order isn't valid.")
+    .WithDetail("quantity", "Order at least one.")
+    .WithDetail("postcode", "Enter a postcode.")
+    .WithDetail("We don't deliver on Sundays.");
 ```
 
-With two strings, the field comes first. `Invalid` and `Conflict` throw if they are given no details.
+With two strings, the field comes first. The message of an `Invalid` is optional. Errors don't change, so `WithDetail` returns a copy.
 
 For a method with nothing to return, use `Result`:
 
@@ -59,18 +60,21 @@ public static class OrderCodes
 
     public static readonly ErrorCode<Invalid> QuantityTooLow =
         new("orders.quantity_too_low", "The quantity is too low");
+
+    public static readonly ErrorCode<NotFound> NoSuchOrder =
+        new("orders.no_such_order", "The order doesn't exist");
 }
 
-return new Conflict($"Order {id} has already shipped.").WithCode(OrderCodes.AlreadyShipped);
+return new Conflict($"Order {id} can't be changed.")
+    .WithDetail("It has already shipped.", OrderCodes.AlreadyShipped);
 ```
 
 The compiler rejects `OrderCodes.QuantityTooLow` there, because it only fits an `Invalid`. An `ErrorCode<Error>` fits any error. The few codes that fit several need a record that implements `IErrorCode<T>` for each one.
 
-`Invalid` and `Conflict` can have a code for each detail. `WithCode` applies to the last one:
+On an error without details, the code goes on the error itself:
 
 ```csharp
-return new Invalid(new ErrorDetail("quantity", "Order at least one.")).WithCode(OrderCodes.QuantityTooLow)
-    .And(new ErrorDetail("postcode", "Enter a postcode."));
+return new NotFound($"Order {id} doesn't exist.").WithCode(OrderCodes.NoSuchOrder);
 ```
 
 A caller that cares can check for a code, and everyone else still handles a `Conflict`:
@@ -178,19 +182,30 @@ orders.Invoice(id).ToHttp().As(pdf => TypedResults.File(pdf))           // anyth
 
 These only change the response for success. An error is always sent as problem details.
 
-`error.ToProblem()` converts a single error, for endpoints that switch on their own union. An error's details are returned to the caller, so don't put internal information in them.
+`error.ToProblem()` converts a single error, for endpoints that switch on their own union. Messages, details and codes are returned to the caller, so don't put internal information in them.
 
-Every error has the same body, with each detail in `errors`:
+An error with details lists them in `errors`:
 
 ```json
 {
   "title": "Conflict",
   "status": 409,
-  "detail": "Only 3 left. We don't deliver there.",
+  "detail": "We can't place this order.",
   "errors": [
     { "field": "quantity", "message": "Only 3 left.", "code": "orders.out_of_stock", "title": "Out of stock" },
     { "field": "postcode", "message": "We don't deliver there." }
   ]
+}
+```
+
+Any other error has its code at the top, and uses the code's title:
+
+```json
+{
+  "title": "The order doesn't exist",
+  "status": 404,
+  "detail": "Order 9 doesn't exist.",
+  "code": "orders.no_such_order"
 }
 ```
 
@@ -212,6 +227,7 @@ The compiler checks `switch` expressions. The package comes with analysers for s
 | ARC002 | Warning | A `switch` statement that misses a case |
 | ARC003 | Suggestion | Reading `.Value`, which is untyped and may be an error |
 | ARC004 | Warning | An endpoint or controller action that returns a result without `ToHttp()`, so an error would be sent as a 200 |
+| ARC005 | Warning | A `WithDetail` or `WithCode` whose copy is dropped, so it does nothing |
 
 They cover `Result`, `Result<T>`, tasks that return one, and your own unions if one of the cases is an `Error`. Change a severity in `.editorconfig`, such as `dotnet_diagnostic.ARC001.severity = error`.
 
@@ -231,7 +247,7 @@ They cover `Result`, `Result<T>`, tasks that return one, and your own unions if 
 | `Result<T>.Success(value)` | `value` |
 | `Result.Success()` | `Result.Success` |
 | `Result<T>.NotFound("…")`, and the same for `Conflict`, `Forbidden` and `Unavailable` | `new NotFound("…")` and so on |
-| `Result<T>.Invalid(new ValidationError(id, message))` | `new Invalid(new ErrorDetail(id, message))` |
+| `Result<T>.Invalid(new ValidationError(id, message))` | `new Invalid().WithDetail(id, message)` |
 | `Result<T>.Error("…")` | `new Failure("…")` |
 | `result.Status` and `result.IsSuccess` | `switch`, or `TryGet` |
 | `result.Value` | the value from the `switch` or `TryGet`. Don't use `.Value`, which is the untyped contents of the union |

@@ -74,6 +74,14 @@ public class AnalyzerTests
     [InlineData("public class Orders { public Result<int> Get() => 1; }")]
     public Task Allows_an_endpoint_that_converts_its_result(string code) => Expect(code);
 
+    [Theory]
+    [InlineData("void M(Invalid error) { error.WithDetail(\"x\"); }", "ARC005")]
+    [InlineData("void M(NotFound error, ErrorCode<Error> code) { error.WithCode(code); }", "ARC005")]
+    [InlineData("void M(Invalid error) { error = error.WithDetail(\"x\"); }")]
+    [InlineData("void M(Invalid error) { _ = error.WithDetail(\"x\"); }")]
+    [InlineData("Error M(Invalid error) => error.WithDetail(\"x\");")]
+    public Task Reports_a_changed_error_that_is_dropped(string code, params string[] expected) => Expect(code, expected);
+
     [Fact]
     public async Task The_message_names_what_is_missing()
     {
@@ -91,7 +99,7 @@ public class AnalyzerTests
         Assert.DoesNotContain(compilation.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
 
         return await compilation
-            .WithAnalyzers([new IgnoredResultAnalyzer(), new IncompleteSwitchAnalyzer(), new UntypedValueAnalyzer(), new UnconvertedEndpointAnalyzer()])
+            .WithAnalyzers([new IgnoredResultAnalyzer(), new IncompleteSwitchAnalyzer(), new UntypedValueAnalyzer(), new UnconvertedEndpointAnalyzer(), new DroppedErrorAnalyzer()])
             .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
     }
 }

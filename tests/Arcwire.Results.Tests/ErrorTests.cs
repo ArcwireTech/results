@@ -11,13 +11,24 @@ public class ErrorTests
 
     public static TheoryData<Error> ErrorsWithACode => new()
     {
-        new Invalid("message").WithCode(AnyError),
-        new Conflict("message").WithCode(AnyError),
+        new Invalid("message").WithDetail("detail", AnyError),
+        new Conflict("message").WithDetail("detail", AnyError),
         new NotFound("message").WithCode(AnyError),
         new Forbidden("message").WithCode(AnyError),
         new Failure("message").WithCode(AnyError),
         new RateLimited("message").WithCode(AnyError),
         new Unavailable("message").WithCode(AnyError),
+    };
+
+    public static TheoryData<Error> ErrorsWithoutACode => new()
+    {
+        new Invalid("message").WithDetail("detail"),
+        new Conflict("message"),
+        new NotFound("message"),
+        new Forbidden("message"),
+        new Failure("message"),
+        new RateLimited("message"),
+        new Unavailable("message"),
     };
 
     [Theory]
@@ -29,92 +40,62 @@ public class ErrorTests
         Assert.Equal("message", error.Message);
     }
 
-    [Fact]
-    public void A_code_goes_on_the_last_detail()
-    {
-        var error = new Invalid(new ErrorDetail("quantity", "Too many."))
-            .WithCode(TooFew)
-            .And(new ErrorDetail("postcode", "Missing."))
-            .And("Closed.")
-            .WithCode(AnyError);
+    [Theory]
+    [MemberData(nameof(ErrorsWithoutACode), DisableDiscoveryEnumeration = true)]
+    public void A_code_is_optional(Error error) => Assert.False(error.HasCode(AnyError));
 
-        Assert.Equal([TooFew, null, AnyError], error.Details.Select(detail => detail.Code));
-        Assert.Equal("Too many. Missing. Closed.", error.Message);
+    [Fact]
+    public void Details_are_kept_in_order()
+    {
+        var error = new Invalid()
+            .WithDetail("quantity", "Too many.", TooFew)
+            .WithDetail("postcode", "Missing.")
+            .WithDetail("Closed.", AnyError)
+            .WithDetail("Full.");
+
+        Assert.Equal(["quantity", "postcode", null, null], error.Details.Select(detail => detail.Field));
+        Assert.Equal(["Too many.", "Missing.", "Closed.", "Full."], error.Details.Select(detail => detail.Message));
+        Assert.Equal([TooFew, null, AnyError, null], error.Details.Select(detail => detail.Code));
         Assert.True(error.HasCode(TooFew));
     }
 
     [Fact]
-    public void Adding_a_code_keeps_the_rest_of_the_error()
+    public void Adding_to_an_error_does_not_change_the_original()
     {
-        var wait = TimeSpan.FromSeconds(30);
+        var conflict = new Conflict("message");
+        var missing = new NotFound("message");
 
-        Assert.Equal(wait, new RateLimited("slow down", wait).WithCode(AnyError).RetryAfter);
-        Assert.NotEqual(new NotFound("missing"), new NotFound("missing").WithCode(AnyError));
-        Assert.Equal(new Conflict("x").WithCode(TooFew), new Conflict("x").WithCode(TooFew));
-    }
+        _ = conflict.WithDetail("detail");
+        _ = missing.WithCode(AnyError);
 
-    [Fact]
-    public void A_detail_can_have_a_field()
-    {
-        Assert.Equal(new ErrorDetail(null, "message"), new ErrorDetail("message"));
-        Assert.Equal("field", new ErrorDetail("field", "message").Field);
-    }
-
-    [Fact]
-    public void A_string_is_enough_for_a_single_detail()
-    {
-        Assert.Equal(new ErrorDetail("missing"), new NotFound("missing").Detail);
-        Assert.Equal([new ErrorDetail("shipped")], new Conflict("shipped").Details);
+        Assert.Empty(conflict.Details);
+        Assert.Null(missing.Code);
     }
 
     [Fact]
     public void An_error_that_may_pass_can_say_when_to_try_again()
     {
+        var wait = TimeSpan.FromSeconds(30);
+
         Assert.Null(new RateLimited("slow down").RetryAfter);
-        Assert.Equal(TimeSpan.FromSeconds(30), new Unavailable("down", TimeSpan.FromSeconds(30)).RetryAfter);
+        Assert.Equal(wait, new RateLimited("slow down", wait).WithCode(AnyError).RetryAfter);
+        Assert.Equal(wait, new Unavailable("down", wait).WithCode(AnyError).RetryAfter);
     }
 
     [Fact]
-    public void Several_details_are_kept_and_their_messages_joined()
+    public void Errors_with_the_same_content_are_equal()
     {
-        var error = new Invalid(new("quantity", "Too few."), new("postcode", "Missing."));
+        static Invalid Two(string first, string second) => new Invalid().WithDetail(first).WithDetail(second);
 
-        Assert.Equal(["quantity", "postcode"], error.Details.Select(detail => detail.Field));
-        Assert.Equal("Too few. Missing.", error.Message);
-    }
-
-    [Fact]
-    public void An_error_with_no_details_throws()
-    {
-        Assert.Throws<ArgumentException>(() => new Invalid());
-        Assert.Throws<ArgumentException>(() => new Conflict([]));
-    }
-
-    [Fact]
-    public void Errors_with_the_same_details_are_equal()
-    {
         Assert.Equal(new NotFound("missing"), new NotFound("missing"));
-        Assert.Equal(new Invalid("one", "two"), new Invalid("one", "two"));
-        Assert.Equal(new Invalid("one", "two").GetHashCode(), new Invalid("one", "two").GetHashCode());
-        Assert.NotEqual(new Invalid("one", "two"), new Invalid("two", "one"));
+        Assert.NotEqual(new NotFound("missing"), new NotFound("missing").WithCode(AnyError));
+        Assert.Equal(Two("one", "two"), Two("one", "two"));
+        Assert.Equal(Two("one", "two").GetHashCode(), Two("one", "two").GetHashCode());
+        Assert.NotEqual(Two("one", "two"), Two("two", "one"));
         Assert.NotEqual<Error>(new Invalid("one"), new Conflict("one"));
     }
 
     [Fact]
-    public void Changing_the_list_afterwards_does_not_change_the_error()
-    {
-        var details = new List<ErrorDetail> { "one" };
-        var error = new Invalid(details);
-        details.Clear();
-
-        Assert.Single(error.Details);
-    }
-
-    [Fact]
     public void Details_are_shown_when_an_error_is_logged() =>
-        Assert.Contains("Too few.", new Invalid(new ErrorDetail("quantity", "Too few.")).ToString());
-
-    [Fact]
-    public void A_null_list_throws() =>
-        Assert.Throws<ArgumentNullException>(() => new Invalid((IReadOnlyList<ErrorDetail>)null!));
+        Assert.Contains("Too few.", new Invalid().WithDetail("quantity", "Too few.").ToString());
 }

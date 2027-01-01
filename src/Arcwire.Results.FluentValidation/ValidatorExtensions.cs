@@ -18,23 +18,16 @@ public static class ValidatorExtensions
 
     private static Result<T> ToResult<T>(T input, ValidationResult validation) where T : notnull
     {
-        Invalid? invalid = null;
+        var invalid = new Invalid();
 
         foreach (var failure in validation.Errors.Where(failure => failure.Severity == Severity.Error))
         {
             // A rule on the whole object has an empty property name.
             var field = string.IsNullOrEmpty(failure.PropertyName) ? null : failure.PropertyName;
-            var detail = new ErrorDetail(field, failure.ErrorMessage);
-
-            invalid = invalid?.And(detail) ?? new Invalid(detail);
-
-            if (Code(failure) is { } code)
-            {
-                invalid = invalid.WithCode(code);
-            }
+            invalid = invalid.WithDetail(field, failure.ErrorMessage, Code(failure));
         }
 
-        return invalid is null ? input : invalid;
+        return invalid.Details.Count == 0 ? input : invalid;
     }
 
     private static IErrorCode<Invalid>? Code(ValidationFailure failure) =>

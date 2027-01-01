@@ -113,17 +113,41 @@ public class HttpTests
     [Fact]
     public async Task Every_detail_is_in_the_body()
     {
-        var (response, body) = await Execute(new Conflict(new ErrorDetail("quantity", "Only 3 left."))
-            .WithCode(new ErrorCode<Conflict>("stock", "Out of stock"))
-            .And("Closed today."));
+        var (response, body) = await Execute(new Conflict("We can't place this order.")
+            .WithDetail("quantity", "Only 3 left.", new ErrorCode<Conflict>("stock", "Out of stock"))
+            .WithDetail("Closed today."));
 
         Assert.Equal(409, response.StatusCode);
         Assert.Equal("application/problem+json", response.ContentType);
         Assert.Equal("Conflict", (string?)body["title"]);
-        Assert.Equal("Only 3 left. Closed today.", (string?)body["detail"]);
+        Assert.Equal("We can't place this order.", (string?)body["detail"]);
         Assert.Equal(
             """[{"field":"quantity","message":"Only 3 left.","code":"stock","title":"Out of stock"},{"message":"Closed today."}]""",
             body["errors"]!.ToJsonString());
+    }
+
+    [Fact]
+    public async Task A_single_error_has_its_code_at_the_top()
+    {
+        var (response, body) = await Execute(
+            new NotFound("No order 9.").WithCode(new ErrorCode<NotFound>("orders.none", "No such order")));
+
+        Assert.Equal(404, response.StatusCode);
+        Assert.Equal("No such order", (string?)body["title"]);
+        Assert.Equal("No order 9.", (string?)body["detail"]);
+        Assert.Equal("orders.none", (string?)body["code"]);
+        Assert.Null(body["errors"]);
+    }
+
+    [Fact]
+    public async Task Parts_that_are_not_set_are_left_out()
+    {
+        foreach (var error in new Error[] { new NotFound("message"), new Conflict("message") })
+        {
+            var (_, body) = await Execute(error);
+
+            Assert.Equal(["detail", "status", "title", "type"], body.AsObject().Select(property => property.Key).Order());
+        }
     }
 
     [Theory]
@@ -133,7 +157,7 @@ public class HttpTests
     [InlineData("SKU[0]", "sku[0]")]
     [InlineData("Prices[GBP].Amount", "prices[GBP].amount")]
     public void Field_names_match_the_json(string field, string expected) =>
-        Assert.Equal(expected, new Invalid(new ErrorDetail(field, "message")).ToProblem().Value.Errors[0].Field);
+        Assert.Equal(expected, new Invalid().WithDetail(field, "message").ToProblem().Value.Errors[0].Field);
 
     [Fact]
     public async Task Retry_after_is_sent_in_whole_seconds_when_it_is_known()

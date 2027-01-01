@@ -1,15 +1,19 @@
 namespace Arcwire.Results;
 
 /// <summary>The input is wrong, whatever the current state is.</summary>
-/// <exception cref="ArgumentException">There are no details.</exception>
-public sealed record Invalid(params IReadOnlyList<ErrorDetail> Details) : Error(Join(Details))
+/// <param name="Message">A summary, written for the caller. Say what is wrong in the details.</param>
+public sealed record Invalid(string Message = "The request isn't valid.") : Error(Message)
 {
-    /// <summary>Everything that is wrong with the input. There is always at least one.</summary>
-    public IReadOnlyList<ErrorDetail> Details { get; } = new ErrorDetailList(Details);
+    /// <summary>Everything that is wrong with the input. It can be empty.</summary>
+    public IReadOnlyList<ErrorDetail> Details { get; private init; } = ErrorDetailList.Empty;
 
-    /// <summary>Adds another detail.</summary>
-    public Invalid And(ErrorDetail detail) => new([.. Details, detail]);
+    /// <summary>Returns a copy of this error with another detail, which doesn't apply to a field.</summary>
+    public Invalid WithDetail(string message, IErrorCode<Invalid>? code = null) => WithDetail(null, message, code);
 
-    /// <summary>Adds a code that fits this error. With several details, it goes on the last one.</summary>
-    public Invalid WithCode(IErrorCode<Invalid> code) => new([.. Details.SkipLast(1), Details[^1] with { Code = code }]);
+    /// <summary>Returns a copy of this error with another detail.</summary>
+    /// <param name="field">The field it applies to, if it applies to one.</param>
+    /// <param name="message">What went wrong, written for the caller.</param>
+    /// <param name="code">A code that callers can match on, if there is one.</param>
+    public Invalid WithDetail(string? field, string message, IErrorCode<Invalid>? code = null) =>
+        this with { Details = ErrorDetailList.Append(Details, new ErrorDetail(field, message, code)) };
 }

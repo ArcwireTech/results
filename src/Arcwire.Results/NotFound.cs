@@ -1,8 +1,12 @@
 namespace Arcwire.Results;
 
 /// <summary>The thing that was asked for doesn't exist.</summary>
-public sealed record NotFound(ErrorDetail Detail) : Error(Detail.Message)
+/// <param name="Message">What doesn't exist, written for the caller.</param>
+public sealed record NotFound(string Message) : Error(Message)
 {
-    /// <summary>Adds a code that fits this error.</summary>
-    public NotFound WithCode(IErrorCode<NotFound> code) => this with { Detail = Detail with { Code = code } };
+    /// <summary>A code that callers can match on, if there is one.</summary>
+    public IErrorCode<NotFound>? Code { get; private init; }
+
+    /// <summary>Returns a copy of this error with a code.</summary>
+    public NotFound WithCode(IErrorCode<NotFound> code) => this with { Code = code };
 }

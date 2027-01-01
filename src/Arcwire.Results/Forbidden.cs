@@ -1,8 +1,12 @@
 namespace Arcwire.Results;
 
 /// <summary>The caller isn't allowed to do this.</summary>
-public sealed record Forbidden(ErrorDetail Detail) : Error(Detail.Message)
+/// <param name="Message">What isn't allowed, written for the caller.</param>
+public sealed record Forbidden(string Message) : Error(Message)
 {
-    /// <summary>Adds a code that fits this error.</summary>
-    public Forbidden WithCode(IErrorCode<Forbidden> code) => this with { Detail = Detail with { Code = code } };
+    /// <summary>A code that callers can match on, if there is one.</summary>
+    public IErrorCode<Forbidden>? Code { get; private init; }
+
+    /// <summary>Returns a copy of this error with a code.</summary>
+    public Forbidden WithCode(IErrorCode<Forbidden> code) => this with { Code = code };
 }

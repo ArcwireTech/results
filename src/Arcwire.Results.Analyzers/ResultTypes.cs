@@ -69,7 +69,7 @@ internal sealed class ResultTypes
             : [];
     }
 
-    private bool IsError(ITypeSymbol type) => Covers(_error, type);
+    public bool IsError(ITypeSymbol type) => Covers(_error, type);
 
     private static bool Covers(ITypeSymbol handled, ITypeSymbol type)
     {

@@ -10,4 +10,7 @@ public static class OrderCodes
 
     public static readonly ErrorCode<Invalid> QuantityTooLow =
         new("orders.quantity_too_low", "The quantity is too low");
+
+    public static readonly ErrorCode<NotFound> NoSuchOrder =
+        new("orders.no_such_order", "The order doesn't exist");
 }
