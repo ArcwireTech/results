@@ -19,7 +19,6 @@ internal static class TestCompilation
             using Microsoft.AspNetCore.Mvc;
 
             public record Order(int Id, bool Shipped);
-            public union CancelOrderResult(Order, NotFound, Conflict);
             public union Shape(int, string);
 
             class C { {{member}} }

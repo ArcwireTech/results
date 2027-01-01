@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
@@ -7,7 +6,7 @@ namespace Arcwire.Results.Analyzers;
 
 /// <summary>Reports a switch statement that misses a case. The compiler only checks switch expressions.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class IncompleteSwitchAnalyzer : DiagnosticAnalyzer
+public sealed class IncompleteSwitchAnalyzer() : ResultAnalyzer(Rule)
 {
     private static readonly DiagnosticDescriptor Rule = new(
         "ARC002",
@@ -17,22 +16,8 @@ public sealed class IncompleteSwitchAnalyzer : DiagnosticAnalyzer
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
 
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [Rule];
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
-    {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
-        {
-            if (ResultTypes.Find(start.Compilation) is { } types)
-            {
-                start.RegisterOperationAction(operation => Analyze(operation, types), OperationKind.Switch);
-            }
-        });
-    }
+    private protected override void Start(CompilationStartAnalysisContext context, ResultTypes types) =>
+        context.RegisterOperationAction(operation => Analyze(operation, types), OperationKind.Switch);
 
     private static void Analyze(OperationAnalysisContext context, ResultTypes types)
     {

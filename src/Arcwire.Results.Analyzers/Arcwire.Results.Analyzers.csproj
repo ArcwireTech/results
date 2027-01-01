@@ -2,6 +2,7 @@
   <PropertyGroup>
     <!-- The compiler loads analysers, so they have to target netstandard2.0. They ship inside Arcwire.Results. -->
     <TargetFramework>netstandard2.0</TargetFramework>
+    <IsPackable>false</IsPackable>
     <LangVersion>latest</LangVersion>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
   </PropertyGroup>

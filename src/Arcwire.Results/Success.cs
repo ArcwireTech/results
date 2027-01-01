@@ -1,4 +1,4 @@
 namespace Arcwire.Results;
 
-/// <summary>It worked, and there is nothing to return. It is a case of <see cref="Result"/>, and works in your own unions.</summary>
+/// <summary>It worked, and there is nothing to return. It is a case of <see cref="Result"/>.</summary>
 public readonly record struct Success;
