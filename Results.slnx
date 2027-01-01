@@ -4,6 +4,7 @@
     <Project Path="src/Arcwire.Results.Analyzers/Arcwire.Results.Analyzers.csproj" />
     <Project Path="src/Arcwire.Results.AspNetCore/Arcwire.Results.AspNetCore.csproj" />
     <Project Path="src/Arcwire.Results.FluentValidation/Arcwire.Results.FluentValidation.csproj" />
+    <Project Path="src/Arcwire.Results.Xunit/Arcwire.Results.Xunit.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Orders/Orders.csproj" />

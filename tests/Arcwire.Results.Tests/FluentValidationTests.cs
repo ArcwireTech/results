@@ -1,4 +1,5 @@
 using Arcwire.Results.FluentValidation;
+using Arcwire.Results.Xunit;
 using FluentValidation;
 
 namespace Arcwire.Results.Tests;
@@ -23,22 +24,40 @@ public class FluentValidationTests
             RuleFor(order => order.Quantity).MustAsync((quantity, _) => Task.FromResult(quantity > 0));
     }
 
+    private sealed record InvalidOrder() : Invalid("The order isn't valid.")
+    {
+        public override int EventId => 2003;
+    }
+
     private readonly PlaceOrderValidator _validator = new();
 
     [Fact]
     public void Valid_input_is_returned()
     {
         var order = new PlaceOrder(1, "AB1 2CD");
-        Assert.Same(order, _validator.Check(order).Value);
+        Assert.Same(order, Assert.Success(_validator.Check(order)));
     }
 
     [Fact]
     public void Every_failure_is_returned_together()
     {
-        var invalid = Assert.IsType<Invalid>(_validator.Check(new PlaceOrder(0, "")).Value);
+        var invalid = Assert.Error<Invalid>(_validator.Check(new PlaceOrder(0, "")));
 
         Assert.Equal(["Quantity", "Postcode"], invalid.Details.Select(detail => detail.Field));
         Assert.Equal("quantity.min", invalid.Details[0].Code);
+    }
+
+    [Fact]
+    public async Task Failures_can_be_added_to_an_error_of_your_own()
+    {
+        var order = new PlaceOrder(0, "");
+
+        var invalid = Assert.Error<InvalidOrder>(_validator.Check(order, new InvalidOrder()));
+        Assert.Equal(2, invalid.Details.Count);
+        Assert.Equal(invalid, Assert.Error<InvalidOrder>(
+            await _validator.CheckAsync(order, new InvalidOrder(), TestContext.Current.CancellationToken)));
+
+        Assert.Success(_validator.Check(new PlaceOrder(1, "AB1 2CD"), new InvalidOrder()));
     }
 
     [Fact]
@@ -47,16 +66,16 @@ public class FluentValidationTests
         var validator = new InlineValidator<PlaceOrder>();
         validator.RuleFor(order => order.Quantity).Custom((_, context) => context.AddFailure("No."));
 
-        var invalid = Assert.IsType<Invalid>(validator.Check(new PlaceOrder(0, "")).Value);
+        var invalid = Assert.Error<Invalid>(validator.Check(new PlaceOrder(0, "")));
         Assert.Null(Assert.Single(invalid.Details).Code);
     }
 
     [Fact]
     public void A_warning_does_not_fail_the_check()
     {
-        Assert.IsType<PlaceOrder>(_validator.Check(new PlaceOrder(500, "AB1 2CD")).Value);
+        Assert.Success(_validator.Check(new PlaceOrder(500, "AB1 2CD")));
 
-        var invalid = Assert.IsType<Invalid>(_validator.Check(new PlaceOrder(500, "")).Value);
+        var invalid = Assert.Error<Invalid>(_validator.Check(new PlaceOrder(500, "")));
         Assert.Equal("Postcode", Assert.Single(invalid.Details).Field);
     }
 
@@ -66,7 +85,7 @@ public class FluentValidationTests
         var validator = new InlineValidator<PlaceOrder>();
         validator.RuleFor(order => order).Must(_ => false);
 
-        var invalid = Assert.IsType<Invalid>(validator.Check(new PlaceOrder(1, "")).Value);
+        var invalid = Assert.Error<Invalid>(validator.Check(new PlaceOrder(1, "")));
         Assert.Null(Assert.Single(invalid.Details).Field);
     }
 
@@ -75,7 +94,7 @@ public class FluentValidationTests
     {
         var cancellation = TestContext.Current.CancellationToken;
 
-        Assert.IsType<PlaceOrder>((await new AsyncValidator().CheckAsync(new PlaceOrder(1, ""), cancellation)).Value);
-        Assert.IsType<Invalid>((await new AsyncValidator().CheckAsync(new PlaceOrder(0, ""), cancellation)).Value);
+        Assert.Success((await new AsyncValidator().CheckAsync(new PlaceOrder(1, ""), cancellation)));
+        Assert.Error<Invalid>((await new AsyncValidator().CheckAsync(new PlaceOrder(0, ""), cancellation)));
     }
 }

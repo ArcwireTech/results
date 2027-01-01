@@ -159,6 +159,12 @@ catch (BrokenCircuitException ex)
 public Result<Order> Place(PlaceOrder command) => validator.Check(command).Bind(Save);
 ```
 
+To return an error of your own, which inherits from `Invalid`, pass it in and the failures are added to it:
+
+```csharp
+return validator.Check(command, new InvalidOrder());
+```
+
 Use `CheckAsync` for validators with async rules. Only failures with a severity of `Error` count, so a rule marked as a warning doesn't fail the check. Call the validator yourself if you need those.
 
 The codes are FluentValidation's own, such as `NotEmptyValidator`. If a client relies on one, set it with `WithErrorCode`.
@@ -227,6 +233,22 @@ This isn't the shape that ASP.NET Core uses for its own validation errors, so a 
 OpenAPI describes all of the errors for an endpoint that returns `ToHttp()`. An endpoint that returns a plain `IResult` has to describe its own, with `ProducesProblem`.
 
 [samples/Orders](samples/Orders) is a working API that uses all of this.
+
+## Testing with xUnit
+
+`Arcwire.Results.Xunit` adds two assertions to xUnit v3's `Assert`. Each one returns what it found, so you can check it further:
+
+```csharp
+var order = Assert.Success(orders.Get(1));
+Assert.Equal(5, order.Quantity);
+
+var shipped = Assert.Error<AlreadyShipped>(orders.Cancel(2));
+Assert.Equal(2, shipped.OrderId);
+```
+
+`Assert.Error<Conflict>` also accepts an `AlreadyShipped`. If an assertion fails, the message shows the value or the whole error, with its details.
+
+`Assert.IsType<NotFound>(result)` always fails, because it sees the result and not what is inside it.
 
 ## Analysers
 
