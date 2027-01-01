@@ -1,9 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <IsPackable>true</IsPackable>
-    <Version>0.1.0</Version>
     <Description>A small result type for .NET, built on C# unions.</Description>
-    <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
   <!-- Builds the analysers first and puts them in this package, so a project gets them with the library. -->
   <ItemGroup>

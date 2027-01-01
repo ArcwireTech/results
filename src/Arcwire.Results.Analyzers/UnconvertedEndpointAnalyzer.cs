@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
@@ -7,7 +6,7 @@ namespace Arcwire.Results.Analyzers;
 
 /// <summary>Reports an endpoint that returns a result as it is, because an error would be sent as a 200.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class UnconvertedEndpointAnalyzer : DiagnosticAnalyzer
+public sealed class UnconvertedEndpointAnalyzer() : ResultAnalyzer(Rule)
 {
     private static readonly DiagnosticDescriptor Rule = new(
         "ARC004",
@@ -17,32 +16,18 @@ public sealed class UnconvertedEndpointAnalyzer : DiagnosticAnalyzer
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
 
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [Rule];
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    private protected override void Start(CompilationStartAnalysisContext context, ResultTypes types)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        if (context.Compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions") is { } routes)
         {
-            if (ResultTypes.Find(start.Compilation) is not { } types)
-            {
-                return;
-            }
+            context.RegisterOperationAction(operation => AnalyzeRoute(operation, routes, types), OperationKind.Invocation);
+        }
 
-            if (start.Compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions") is { } routes)
-            {
-                start.RegisterOperationAction(operation => AnalyzeRoute(operation, routes, types), OperationKind.Invocation);
-            }
-
-            if (start.Compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Mvc.ControllerBase") is { } controller)
-            {
-                var nonAction = start.Compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Mvc.NonActionAttribute");
-                start.RegisterSymbolAction(symbol => AnalyzeAction(symbol, controller, nonAction, types), SymbolKind.Method);
-            }
-        });
+        if (context.Compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Mvc.ControllerBase") is { } controller)
+        {
+            var nonAction = context.Compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Mvc.NonActionAttribute");
+            context.RegisterSymbolAction(symbol => AnalyzeAction(symbol, controller, nonAction, types), SymbolKind.Method);
+        }
     }
 
     /// <summary>Checks the handler given to <c>MapGet</c> and the other minimal API methods.</summary>
@@ -50,7 +35,7 @@ public sealed class UnconvertedEndpointAnalyzer : DiagnosticAnalyzer
     {
         var call = (IInvocationOperation)context.Operation;
 
-        if (!Same(call.TargetMethod.ContainingType, routes))
+        if (!ResultTypes.Same(call.TargetMethod.ContainingType, routes))
         {
             return;
         }
@@ -80,25 +65,10 @@ public sealed class UnconvertedEndpointAnalyzer : DiagnosticAnalyzer
 
         if (method is { MethodKind: MethodKind.Ordinary, DeclaredAccessibility: Accessibility.Public, IsStatic: false }
             && types.IsResultOrTask(method.ReturnType)
-            && InheritsFrom(method.ContainingType, controller)
-            && !method.GetAttributes().Any(attribute => Same(attribute.AttributeClass, nonAction)))
+            && ResultTypes.Covers(controller, method.ContainingType)
+            && !method.GetAttributes().Any(attribute => ResultTypes.Same(attribute.AttributeClass, nonAction)))
         {
             context.ReportDiagnostic(Diagnostic.Create(Rule, method.Locations[0]));
         }
     }
-
-    private static bool InheritsFrom(INamedTypeSymbol type, INamedTypeSymbol ancestor)
-    {
-        for (var current = type.BaseType; current is not null; current = current.BaseType)
-        {
-            if (Same(current, ancestor))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool Same(ISymbol? left, ISymbol? right) => SymbolEqualityComparer.Default.Equals(left, right);
 }

@@ -7,7 +7,14 @@ public union Result<T>(T, Error) where T : notnull;
 public union Result(Success, Error);
 ```
 
-A result is either a value or an error, and `Result` is for when there is no value to return. `Error` is a [closed](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/closed) record, so the compiler knows every error there is and checks that a `switch` handles them all.
+A result is either a value or an error, and `Result` is for when there is no value to return. `Error` is a [closed](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/closed) record, so the compiler knows every kind of error there is and checks that a `switch` handles them all.
+
+| Package | What it adds |
+| --- | --- |
+| `Arcwire.Results` | The results, the errors and the [analysers](#analysers) |
+| `Arcwire.Results.AspNetCore` | [HTTP responses](#aspnet-core) |
+| `Arcwire.Results.FluentValidation` | [Validation](#fluentvalidation) that returns a result |
+| `Arcwire.Results.Xunit` | [Assertions](#testing-with-xunit) for your tests |
 
 ## Returning a result
 
@@ -232,7 +239,7 @@ This isn't the shape that ASP.NET Core uses for its own validation errors, so a 
 
 OpenAPI describes all of the errors for an endpoint that returns `ToHttp()`. An endpoint that returns a plain `IResult` has to describe its own, with `ProducesProblem`.
 
-[samples/Orders](samples/Orders) is a working API that uses all of this.
+[samples/Orders](https://github.com/ArcwireTech/results/tree/main/samples/Orders) is a working API that uses all of this.
 
 ## Testing with xUnit
 
@@ -240,7 +247,7 @@ OpenAPI describes all of the errors for an endpoint that returns `ToHttp()`. An 
 
 ```csharp
 var order = Assert.Success(orders.Get(1));
-Assert.Equal(5, order.Quantity);
+Assert.Equal(2, order.Quantity);
 
 var shipped = Assert.Error<AlreadyShipped>(orders.Cancel(2));
 Assert.Equal(2, shipped.OrderId);
@@ -262,7 +269,7 @@ The compiler checks `switch` expressions. The package comes with analysers for s
 | ARC004 | Warning | An endpoint or controller action that returns a result without `ToHttp()`, so an error would be sent as a 200 |
 | ARC005 | Warning | A `WithDetail` whose copy is dropped, so it does nothing |
 
-They cover `Result`, `Result<T>`, tasks that return one, and your own unions if one of the cases is an `Error`. Change a severity in `.editorconfig`, such as `dotnet_diagnostic.ARC001.severity = error`.
+They cover `Result`, `Result<T>` and tasks that return one. Change a severity in `.editorconfig`, such as `dotnet_diagnostic.ARC001.severity = error`.
 
 ## Things to know
 
@@ -300,3 +307,7 @@ There is no equivalent of:
 ```bash
 dotnet test --solution Results.slnx
 ```
+
+## Licence
+
+[MIT](https://github.com/ArcwireTech/results/blob/main/LICENSE)

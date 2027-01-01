@@ -3,39 +3,42 @@ using Microsoft.CodeAnalysis;
 
 namespace Arcwire.Results.Analyzers;
 
-/// <summary>Recognises results: any union that has an <c>Error</c>, or one of the errors, as a case.</summary>
+/// <summary>Recognises <c>Result</c>, <c>Result&lt;T&gt;</c> and the errors.</summary>
 internal sealed class ResultTypes
 {
     private readonly INamedTypeSymbol _error;
-    private readonly INamedTypeSymbol _union;
-    private readonly ImmutableArray<INamedTypeSymbol> _tasks;
     private readonly ImmutableArray<INamedTypeSymbol> _errors;
+    private readonly INamedTypeSymbol _success;
+    private readonly INamedTypeSymbol _result;
+    private readonly INamedTypeSymbol _resultOfT;
+    private readonly ImmutableArray<INamedTypeSymbol> _tasks;
 
-    private ResultTypes(INamedTypeSymbol error, INamedTypeSymbol union, ImmutableArray<INamedTypeSymbol> tasks)
+    private ResultTypes(
+        INamedTypeSymbol error, INamedTypeSymbol success, INamedTypeSymbol result, INamedTypeSymbol resultOfT, ImmutableArray<INamedTypeSymbol> tasks)
     {
         _error = error;
-        _union = union;
-        _tasks = tasks;
         _errors = [.. error.ContainingNamespace.GetTypeMembers().Where(type => Same(type.BaseType, error))];
+        _success = success;
+        _result = result;
+        _resultOfT = resultOfT;
+        _tasks = tasks;
     }
 
     /// <summary>Returns null if the project doesn't use the library.</summary>
-    public static ResultTypes? Find(Compilation compilation)
-    {
-        var error = compilation.GetTypeByMetadataName("Arcwire.Results.Error");
-        var union = compilation.GetTypeByMetadataName("System.Runtime.CompilerServices.IUnion");
-
-        return error is null || union is null
-            ? null
-            : new ResultTypes(error, union,
+    public static ResultTypes? Find(Compilation compilation) =>
+        compilation.GetTypeByMetadataName("Arcwire.Results.Error") is { } error
+        && compilation.GetTypeByMetadataName("Arcwire.Results.Success") is { } success
+        && compilation.GetTypeByMetadataName("Arcwire.Results.Result") is { } result
+        && compilation.GetTypeByMetadataName("Arcwire.Results.Result`1") is { } resultOfT
+            ? new ResultTypes(error, success, result, resultOfT,
             [
                 .. new[] { "System.Threading.Tasks.Task`1", "System.Threading.Tasks.ValueTask`1" }
                     .Select(compilation.GetTypeByMetadataName)
                     .OfType<INamedTypeSymbol>(),
-            ]);
-    }
+            ])
+            : null;
 
-    public bool IsResult(ITypeSymbol? type) => Cases(type).Any(IsError);
+    public bool IsResult(ITypeSymbol? type) => Success(type) is not null;
 
     /// <summary>A result, or a task that returns one.</summary>
     public bool IsResultOrTask(ITypeSymbol? type) =>
@@ -46,36 +49,29 @@ internal sealed class ResultTypes
 
     /// <summary>The cases that <paramref name="handled"/> leaves out, with <c>Error</c> split into each error.</summary>
     public IEnumerable<ITypeSymbol> Missing(ITypeSymbol result, IReadOnlyCollection<ITypeSymbol> handled) =>
-        Cases(result)
-            .SelectMany(type => Same(type, _error) ? _errors.AsEnumerable<ITypeSymbol>() : [type])
+        new[] { Success(result) }
+            .OfType<ITypeSymbol>()
+            .Concat(_errors)
             .Where(type => !handled.Any(other => Covers(other, type)));
 
-    private ImmutableArray<ITypeSymbol> Cases(ITypeSymbol? type)
-    {
-        // Result<T>? is a Nullable<Result<T>>.
-        if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable)
-        {
-            type = nullable.TypeArguments[0];
-        }
-
-        // The interface, not [Union], because the attribute isn't visible on a union declared in this project.
-        return type is INamedTypeSymbol named && named.AllInterfaces.Any(i => Same(i, _union))
-            ?
-            [
-                .. named.InstanceConstructors
-                    .Where(c => c.DeclaredAccessibility == Accessibility.Public && c.Parameters.Length == 1)
-                    .Select(c => c.Parameters[0].Type),
-            ]
-            : [];
-    }
+    public bool IsError(ITypeSymbol type) => Covers(_error, type);
 
     /// <summary>An error that is declared outside the library.</summary>
     public bool IsOwnError(INamedTypeSymbol type) =>
         IsError(type) && !Same(type, _error) && !_errors.Any(error => Same(error, type));
 
-    public bool IsError(ITypeSymbol type) => Covers(_error, type);
+    /// <summary>What a result holds when it isn't an error, or null if the type isn't a result.</summary>
+    private ITypeSymbol? Success(ITypeSymbol? type) => type switch
+    {
+        // Result<T>? is a Nullable<Result<T>>.
+        INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable => Success(nullable.TypeArguments[0]),
+        INamedTypeSymbol named when Same(named, _result) => _success,
+        INamedTypeSymbol named when Same(named.OriginalDefinition, _resultOfT) => named.TypeArguments[0],
+        _ => null,
+    };
 
-    private static bool Covers(ITypeSymbol handled, ITypeSymbol type)
+    /// <summary>True if <paramref name="type"/> is, inherits from or implements <paramref name="handled"/>.</summary>
+    public static bool Covers(ITypeSymbol handled, ITypeSymbol type)
     {
         for (ITypeSymbol? current = type; current is not null; current = current.BaseType)
         {
@@ -88,5 +84,5 @@ internal sealed class ResultTypes
         return type.AllInterfaces.Any(i => Same(handled, i));
     }
 
-    private static bool Same(ISymbol? left, ISymbol? right) => SymbolEqualityComparer.Default.Equals(left, right);
+    public static bool Same(ISymbol? left, ISymbol? right) => SymbolEqualityComparer.Default.Equals(left, right);
 }

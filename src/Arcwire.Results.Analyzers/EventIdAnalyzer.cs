@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
@@ -8,7 +7,7 @@ namespace Arcwire.Results.Analyzers;
 
 /// <summary>Reports an error type that doesn't have an event ID of its own, because the logs couldn't tell it apart.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class EventIdAnalyzer : DiagnosticAnalyzer
+public sealed class EventIdAnalyzer() : ResultAnalyzer(Rule)
 {
     private const int FirstAvailable = 1000;
 
@@ -21,27 +20,13 @@ public sealed class EventIdAnalyzer : DiagnosticAnalyzer
         isEnabledByDefault: true,
         customTags: WellKnownDiagnosticTags.CompilationEnd);
 
-    /// <inheritdoc/>
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [Rule];
-
-    /// <inheritdoc/>
-    public override void Initialize(AnalysisContext context)
+    private protected override void Start(CompilationStartAnalysisContext context, ResultTypes types)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
-        {
-            if (ResultTypes.Find(start.Compilation) is not { } types)
-            {
-                return;
-            }
+        var ids = new ConcurrentBag<(int Id, INamedTypeSymbol Type, Location Location)>();
 
-            var ids = new ConcurrentBag<(int Id, INamedTypeSymbol Type, Location Location)>();
-
-            start.RegisterSymbolAction(symbol => FindMissing(symbol, types), SymbolKind.NamedType);
-            start.RegisterOperationAction(operation => Collect(operation, types, ids), OperationKind.Return, OperationKind.PropertyInitializer);
-            start.RegisterCompilationEndAction(end => FindDuplicates(end, ids));
-        });
+        context.RegisterSymbolAction(symbol => FindMissing(symbol, types), SymbolKind.NamedType);
+        context.RegisterOperationAction(operation => Collect(operation, types, ids), OperationKind.Return, OperationKind.PropertyInitializer);
+        context.RegisterCompilationEndAction(end => FindDuplicates(end, ids));
     }
 
     private static void FindMissing(SymbolAnalysisContext context, ResultTypes types)
