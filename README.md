@@ -76,7 +76,7 @@ public override string Code => "orders.already_shipped";
 
 ### Event IDs and severity
 
-Every error has an `EventId` and a `Severity` for your logs. Neither is sent to the caller.
+Every error has an `EventId` and a `Severity` for your logs. Neither is sent to the caller. The library doesn't log anything itself, so how and where you log them is up to the application.
 
 | Error | `EventId` | `Severity` |
 | --- | --- | --- |
