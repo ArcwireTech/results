@@ -22,9 +22,15 @@ public static class ValidatorExtensions
         [
             .. validation.Errors
                 .Where(failure => failure.Severity == Severity.Error)
-                .Select(failure => new ErrorDetail(failure.PropertyName, failure.ErrorMessage, failure.ErrorCode)),
+                .Select(ToDetail),
         ];
 
         return details.Length == 0 ? input : new Invalid(details);
     }
+
+    // A rule on the whole object has an empty property name.
+    private static ErrorDetail ToDetail(ValidationFailure failure) => new(
+        string.IsNullOrEmpty(failure.PropertyName) ? null : failure.PropertyName,
+        failure.ErrorMessage,
+        failure.ErrorCode);
 }

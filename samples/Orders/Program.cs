@@ -4,8 +4,11 @@ using Orders;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton<OrderService>();
+builder.Services.AddOpenApi();
 
 var app = builder.Build();
+
+app.MapOpenApi();
 
 app.MapGet("/orders/{id:int}", (int id, OrderService orders) =>
     orders.Get(id).ToHttpResult());

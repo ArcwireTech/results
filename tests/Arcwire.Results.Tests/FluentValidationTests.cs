@@ -51,6 +51,16 @@ public class FluentValidationTests
     }
 
     [Fact]
+    public void A_rule_on_the_whole_object_has_no_field()
+    {
+        var validator = new InlineValidator<PlaceOrder>();
+        validator.RuleFor(order => order).Must(_ => false);
+
+        var invalid = Assert.IsType<Invalid>(validator.Check(new PlaceOrder(1, "")).Value);
+        Assert.Null(Assert.Single(invalid.Details).Field);
+    }
+
+    [Fact]
     public async Task Async_rules_are_supported()
     {
         var cancellation = TestContext.Current.CancellationToken;

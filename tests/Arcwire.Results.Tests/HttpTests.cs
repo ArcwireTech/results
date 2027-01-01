@@ -1,9 +1,10 @@
 using System.Net;
-using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using Arcwire.Results.AspNetCore;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Orders;
 
 namespace Arcwire.Results.Tests;
@@ -55,17 +56,54 @@ public class HttpTests
     }
 
     [Fact]
-    public async Task Validation_failures_are_returned_by_field()
+    public async Task Every_detail_is_in_the_body()
+    {
+        var (response, body) = await Execute(new Conflict(new("quantity", "Only 3 left.", "stock"), "Closed today."));
+
+        Assert.Equal(409, response.StatusCode);
+        Assert.Equal("application/problem+json", response.ContentType);
+        Assert.Equal("Conflict", (string?)body["title"]);
+        Assert.Equal("Only 3 left. Closed today.", (string?)body["detail"]);
+        Assert.Equal(
+            """[{"field":"quantity","message":"Only 3 left.","code":"stock"},{"message":"Closed today."}]""",
+            body["errors"]!.ToJsonString());
+    }
+
+    [Fact]
+    public async Task Retry_after_is_sent_in_whole_seconds_when_it_is_known()
+    {
+        var (limited, _) = await Execute(new RateLimited("Slow down.", TimeSpan.FromSeconds(1.2)));
+        var (unavailable, _) = await Execute(new Unavailable("Down."));
+
+        Assert.Equal("2", limited.Headers.RetryAfter);
+        Assert.Equal(0, unavailable.Headers.RetryAfter.Count);
+    }
+
+    [Fact]
+    public async Task OpenApi_describes_the_errors()
     {
         await using var app = new WebApplicationFactory<OrderService>();
         using var client = app.CreateClient();
 
-        using var response = await client.PutAsync(
-            "/orders/1/quantity/0", null, TestContext.Current.CancellationToken);
-        var problem = await response.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(
-            TestContext.Current.CancellationToken);
+        var document = JsonNode.Parse(
+            await client.GetStringAsync("/openapi/v1.json", TestContext.Current.CancellationToken))!;
+        var responses = document["paths"]!["/orders/{id}"]!["get"]!["responses"]!.AsObject();
 
-        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        Assert.Equal(["Order at least one."], problem!.Errors["quantity"]);
+        Assert.Equal(["200", "400", "403", "404", "409", "422", "429", "503"], responses.Select(r => r.Key).Order());
+        Assert.NotNull(document["components"]!["schemas"]!["ErrorProblemDetails"]!["properties"]!["errors"]);
+    }
+
+    private static async Task<(HttpResponse Response, JsonNode Body)> Execute(Error error)
+    {
+        var context = new DefaultHttpContext
+        {
+            RequestServices = new ServiceCollection().AddLogging().BuildServiceProvider(),
+        };
+        context.Response.Body = new MemoryStream();
+
+        await error.ToProblem().ExecuteAsync(context);
+
+        context.Response.Body.Position = 0;
+        return (context.Response, JsonNode.Parse(context.Response.Body)!);
     }
 }

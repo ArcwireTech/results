@@ -118,7 +118,25 @@ Use `CheckAsync` for validators with async rules. Only failures with a severity 
 app.MapGet("/orders/{id:int}", (int id, OrderService orders) => orders.Get(id).ToHttpResult());
 ```
 
-`error.ToProblem()` converts a single error, for endpoints that switch on their own union. An error's message is returned to the caller, so don't put internal details in it.
+`error.ToProblem()` converts a single error, for endpoints that switch on their own union. An error's details are returned to the caller, so don't put internal information in them.
+
+Every error has the same body, with each detail in `errors`:
+
+```json
+{
+  "title": "Conflict",
+  "status": 409,
+  "detail": "Only 3 left. We don't deliver there.",
+  "errors": [
+    { "field": "quantity", "message": "Only 3 left.", "code": "stock" },
+    { "field": "postcode", "message": "We don't deliver there." }
+  ]
+}
+```
+
+This isn't the shape that ASP.NET Core uses for its own validation errors, so a client can't read it as `HttpValidationProblemDetails`. Use `ErrorProblemDetails` instead. `RetryAfter` is sent as a `Retry-After` header.
+
+OpenAPI describes all of the errors for an endpoint that returns `ToHttpResult()`. An endpoint that returns a plain `IResult` has to describe its own, with `ProducesProblem`.
 
 [samples/Orders](samples/Orders) is a working API that uses all of this.
 
