@@ -5,5 +5,5 @@ namespace Arcwire.Results;
 public sealed record Conflict(params IReadOnlyList<ErrorDetail> Details) : Error(Join(Details))
 {
     /// <summary>Every reason it isn't allowed. There is always at least one.</summary>
-    public IReadOnlyList<ErrorDetail> Details { get; } = Details;
+    public IReadOnlyList<ErrorDetail> Details { get; } = new ErrorDetailList(Details);
 }

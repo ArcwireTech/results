@@ -39,4 +39,32 @@ public class ErrorTests
         Assert.Throws<ArgumentException>(() => new Invalid());
         Assert.Throws<ArgumentException>(() => new Conflict([]));
     }
+
+    [Fact]
+    public void Errors_with_the_same_details_are_equal()
+    {
+        Assert.Equal(new NotFound("missing"), new NotFound("missing"));
+        Assert.Equal(new Invalid("one", "two"), new Invalid("one", "two"));
+        Assert.Equal(new Invalid("one", "two").GetHashCode(), new Invalid("one", "two").GetHashCode());
+        Assert.NotEqual(new Invalid("one", "two"), new Invalid("two", "one"));
+        Assert.NotEqual<Error>(new Invalid("one"), new Conflict("one"));
+    }
+
+    [Fact]
+    public void Changing_the_list_afterwards_does_not_change_the_error()
+    {
+        var details = new List<ErrorDetail> { "one" };
+        var error = new Invalid(details);
+        details.Clear();
+
+        Assert.Single(error.Details);
+    }
+
+    [Fact]
+    public void Details_are_shown_when_an_error_is_logged() =>
+        Assert.Contains("Too few.", new Invalid(new ErrorDetail("quantity", "Too few.")).ToString());
+
+    [Fact]
+    public void A_null_list_throws() =>
+        Assert.Throws<ArgumentNullException>(() => new Invalid((IReadOnlyList<ErrorDetail>)null!));
 }

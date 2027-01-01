@@ -1,9 +1,12 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Arcwire.Results.AspNetCore;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Orders;
 
@@ -86,6 +89,23 @@ public class HttpTests
 
         Assert.Equal("2", limited.Headers.RetryAfter);
         Assert.Equal(0, unavailable.Headers.RetryAfter.Count);
+    }
+
+    [Fact]
+    public async Task A_controller_returns_the_same_body()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddControllers().AddApplicationPart(typeof(ConflictController).Assembly);
+        await using var app = builder.Build();
+        app.MapControllers();
+        await app.StartAsync(TestContext.Current.CancellationToken);
+
+        var response = await app.GetTestClient().GetAsync("/conflict", TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadFromJsonAsync<ErrorProblemDetails>(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal([new ErrorProblemItem("quantity", "Only 3 left.", "stock")], body!.Errors);
     }
 
     [Fact]

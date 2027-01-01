@@ -87,4 +87,14 @@ public class ResultTests
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => empty.BindAsync(value => Task.FromResult<Result<int>>(value)));
     }
+
+    [Fact]
+    public async Task Exceptions_are_not_caught()
+    {
+        Result<int> result = 1;
+
+        Assert.Throws<TimeoutException>(() => result.Map<int>(_ => throw new TimeoutException()));
+        await Assert.ThrowsAsync<OperationCanceledException>(
+            () => result.BindAsync<int>(_ => throw new OperationCanceledException()));
+    }
 }

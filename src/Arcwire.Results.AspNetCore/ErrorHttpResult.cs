@@ -3,6 +3,7 @@ using System.Reflection;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Metadata;
+using Microsoft.AspNetCore.Mvc;
 
 namespace Arcwire.Results.AspNetCore;
 
@@ -64,7 +65,16 @@ public sealed class ErrorHttpResult : IResult, IEndpointMetadataProvider, IStatu
             httpContext.Response.Headers.RetryAfter = seconds.ToString("F0", CultureInfo.InvariantCulture);
         }
 
-        return TypedResults.Problem(Value).ExecuteAsync(httpContext);
+        // The list goes out as an extension because a controller's problem details writer copies the
+        // standard properties and the extensions, and would drop a property of a derived type.
+        var problem = new ProblemDetails
+        {
+            Status = Value.Status,
+            Detail = Value.Detail,
+            Extensions = { ["errors"] = Value.Errors },
+        };
+
+        return TypedResults.Problem(problem).ExecuteAsync(httpContext);
     }
 
     static void IEndpointMetadataProvider.PopulateMetadata(MethodInfo method, EndpointBuilder builder)
