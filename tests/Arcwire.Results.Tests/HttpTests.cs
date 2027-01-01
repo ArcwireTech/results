@@ -94,8 +94,6 @@ public class HttpTests
     [InlineData("PUT", "/orders/1/quantity/0", HttpStatusCode.BadRequest)]
     [InlineData("PUT", "/orders/2/quantity/3", HttpStatusCode.Conflict)]
     [InlineData("PUT", "/orders/9/quantity/3", HttpStatusCode.NotFound)]
-    [InlineData("POST", "/orders/3", HttpStatusCode.Created)]
-    [InlineData("POST", "/orders/0", HttpStatusCode.BadRequest)]
     [InlineData("POST", "/orders/1/shipment", HttpStatusCode.OK)]
     [InlineData("POST", "/orders/2/shipment", HttpStatusCode.OK)]
     [InlineData("POST", "/orders/9/shipment", HttpStatusCode.NotFound)]
@@ -111,6 +109,45 @@ public class HttpTests
             new HttpRequestMessage(new HttpMethod(method), path), TestContext.Current.CancellationToken);
 
         Assert.Equal(expected, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_sample_places_a_valid_order()
+    {
+        await using var app = new WebApplicationFactory<OrderService>();
+        using var client = app.CreateClient();
+
+        using var response = await client.PostAsJsonAsync(
+            "/orders", new PlaceOrder(3, "AB1 2CD"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal("/orders/3", response.Headers.Location?.ToString());
+        Assert.Equal(
+            new Order(3, 3, "AB1 2CD"),
+            await client.GetFromJsonAsync<Order>("/orders/3", TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task The_sample_returns_everything_that_is_wrong_with_an_order()
+    {
+        await using var app = new WebApplicationFactory<OrderService>();
+        using var client = app.CreateClient();
+
+        using var response = await client.PostAsJsonAsync(
+            "/orders", new PlaceOrder(0, ""), TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadFromJsonAsync<ErrorResponse>(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("InvalidOrder", body!.Code);
+        Assert.Equal(
+            [
+                new ErrorResponseItem("quantity", "Order at least one.", "quantity.min"),
+                new ErrorResponseItem("postcode", "Enter a postcode.", "postcode.required"),
+            ],
+            body.Errors);
+
+        using var missing = await client.GetAsync("/orders/3", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
 
     [Fact]
@@ -179,7 +216,7 @@ public class HttpTests
 
     [Theory]
     [InlineData("/orders/{id}", "get", "200")]
-    [InlineData("/orders/{quantity}", "post", "201")]
+    [InlineData("/orders", "post", "201")]
     public async Task OpenApi_describes_the_success_and_the_errors(string path, string method, string success)
     {
         await using var app = new WebApplicationFactory<OrderService>();

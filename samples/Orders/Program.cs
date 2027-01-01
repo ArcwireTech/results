@@ -1,8 +1,10 @@
 using Arcwire.Results;
 using Arcwire.Results.AspNetCore;
+using FluentValidation;
 using Orders;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddSingleton<IValidator<PlaceOrder>, PlaceOrderValidator>();
 builder.Services.AddSingleton<OrderService>();
 builder.Services.AddOpenApi();
 
@@ -16,8 +18,8 @@ app.MapGet("/orders/{id:int}", (int id, OrderService orders) =>
 app.MapPut("/orders/{id:int}/quantity/{quantity:int}", (int id, int quantity, OrderService orders) =>
     orders.ChangeQuantity(id, quantity).ToHttp());
 
-app.MapPost("/orders/{quantity:int}", (int quantity, OrderService orders) =>
-    orders.Place(quantity).ToHttp().Created(order => $"/orders/{order.Id}"));
+app.MapPost("/orders", (PlaceOrder command, OrderService orders) =>
+    orders.Place(command).ToHttp().Created(order => $"/orders/{order.Id}"));
 
 // Shipping an order twice leaves the caller with what they asked for, so it isn't an error here.
 app.MapPost("/orders/{id:int}/shipment", IResult (int id, OrderService orders) =>

@@ -2,6 +2,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.1" />
     <ProjectReference Include="../../src/Arcwire.Results.AspNetCore/Arcwire.Results.AspNetCore.csproj" />
+    <ProjectReference Include="../../src/Arcwire.Results.FluentValidation/Arcwire.Results.FluentValidation.csproj" />
     <!-- The NuGet package brings the analysers with it. A project reference has to ask for them. -->
     <ProjectReference Include="../../src/Arcwire.Results.Analyzers/Arcwire.Results.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
