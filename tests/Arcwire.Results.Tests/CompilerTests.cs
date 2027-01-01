@@ -1,5 +1,4 @@
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 
 namespace Arcwire.Results.Tests;
 
@@ -28,29 +27,9 @@ public class CompilerTests
     [InlineData("record Mine() : Error(\"x\") { }", "CS9382")]
     public void Rejects(string code, string expected) => Assert.Contains(expected, Compile(code));
 
-    private static string[] Compile(string member)
-    {
-        var source = $$"""
-            #nullable enable
-            using System.Collections.Generic;
-            using Arcwire.Results;
-            class C { {{member}} }
-            """;
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator)
-            .Select(path => MetadataReference.CreateFromFile(path));
-
-        return
-        [
-            .. CSharpCompilation
-                .Create(
-                    "Test",
-                    [CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest))],
-                    references,
-                    new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
-                .GetDiagnostics(TestContext.Current.CancellationToken)
-                .Where(diagnostic => diagnostic.Severity >= DiagnosticSeverity.Warning)
-                .Select(diagnostic => diagnostic.Id),
-        ];
-    }
+    private static IEnumerable<string> Compile(string member) =>
+        TestCompilation.Create(member)
+            .GetDiagnostics(TestContext.Current.CancellationToken)
+            .Where(diagnostic => diagnostic.Severity >= DiagnosticSeverity.Warning)
+            .Select(diagnostic => diagnostic.Id);
 }
