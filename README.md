@@ -40,34 +40,47 @@ return new Invalid(
 
 With two strings, the field comes first. `Invalid` and `Conflict` throw if they are given no details.
 
-### Error codes
-
-The seven errors are fixed, so a `switch` can always handle them all. To be more specific, give a detail an `ErrorCode`, which has a value for programs and a title for people. Inherit from it to build a catalogue:
-
-```csharp
-public sealed record OrderErrorCode(string Name, string Title) : ErrorCode($"orders.{Name}", Title)
-{
-    public static readonly OrderErrorCode AlreadyShipped = new("already_shipped", "The order has already shipped");
-}
-
-return new Conflict(new ErrorDetail($"Order {id} has already shipped.", OrderErrorCode.AlreadyShipped));
-```
-
-A caller that cares can check for it, and everyone else still handles a `Conflict`:
-
-```csharp
-Conflict conflict when conflict.Details.Any(detail => detail.Code == OrderErrorCode.AlreadyShipped) => "Too late to change",
-Conflict => "Not right now",
-```
-
-The compiler doesn't check codes. If a caller must handle something, make it a case in [your own union](#when-only-some-errors-are-possible).
-
 For a method with nothing to return, use `Result`:
 
 ```csharp
 public Result Delete(int id) =>
     _orders.Remove(id) ? Result.Success : new NotFound($"Order {id} doesn't exist.");
 ```
+
+### Error codes
+
+The seven errors are fixed, so a `switch` can always handle them all. To be more specific, add a code from your own catalogue. A code has a value for programs and a title for people, and says which error it fits:
+
+```csharp
+public static class OrderCodes
+{
+    public static readonly ErrorCode<Conflict> AlreadyShipped =
+        new("orders.already_shipped", "The order has already shipped");
+
+    public static readonly ErrorCode<Invalid> QuantityTooLow =
+        new("orders.quantity_too_low", "The quantity is too low");
+}
+
+return new Conflict($"Order {id} has already shipped.").WithErrorCode(OrderCodes.AlreadyShipped);
+```
+
+The compiler rejects `OrderCodes.QuantityTooLow` there, because it only fits an `Invalid`. An `ErrorCode<Error>` fits any error. The few codes that fit several need a record that implements `IErrorCode<T>` for each one.
+
+`Invalid` and `Conflict` can have a code for each detail. `WithErrorCode` applies to the last one:
+
+```csharp
+return new Invalid(new ErrorDetail("quantity", "Order at least one.")).WithErrorCode(OrderCodes.QuantityTooLow)
+    .And(new ErrorDetail("postcode", "Enter a postcode."));
+```
+
+A caller that cares can check for a code, and everyone else still handles a `Conflict`:
+
+```csharp
+Conflict conflict when conflict.HasErrorCode(OrderCodes.AlreadyShipped) => "Too late to change",
+Conflict => "Not right now",
+```
+
+The compiler doesn't check that codes are handled. If a caller must handle something, make it a case in [your own union](#when-only-some-errors-are-possible).
 
 ## Using a result
 
@@ -144,7 +157,7 @@ public Result<Order> Place(PlaceOrder command) => validator.Check(command).Bind(
 
 Use `CheckAsync` for validators with async rules. Only failures with a severity of `Error` count, so a rule marked as a warning doesn't fail the check. Call the validator yourself if you need those.
 
-The codes are FluentValidation's own, such as `NotEmptyValidator`. If a client relies on one, set it with `WithErrorCode`, which also takes an `ErrorCode` from your catalogue. That uses the rule's custom state.
+The codes are FluentValidation's own, such as `NotEmptyValidator`. If a client relies on one, set it with `WithErrorCode`, which also takes a code from your catalogue if it fits an `Invalid`. That uses the rule's custom state.
 
 ## ASP.NET Core
 

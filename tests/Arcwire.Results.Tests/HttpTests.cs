@@ -113,7 +113,9 @@ public class HttpTests
     [Fact]
     public async Task Every_detail_is_in_the_body()
     {
-        var (response, body) = await Execute(new Conflict(new("quantity", "Only 3 left.", new("stock", "Out of stock")), "Closed today."));
+        var (response, body) = await Execute(new Conflict(new ErrorDetail("quantity", "Only 3 left."))
+            .WithErrorCode(new ErrorCode<Conflict>("stock", "Out of stock"))
+            .And("Closed today."));
 
         Assert.Equal(409, response.StatusCode);
         Assert.Equal("application/problem+json", response.ContentType);

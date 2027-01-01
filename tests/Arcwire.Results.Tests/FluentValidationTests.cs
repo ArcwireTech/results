@@ -44,12 +44,12 @@ public class FluentValidationTests
     [Fact]
     public void A_rule_can_use_a_code_from_a_catalogue()
     {
-        var code = new ErrorCode("quantity.min", "Too few");
+        var code = new ErrorCode<Invalid>("quantity.min", "Too few");
         var validator = new InlineValidator<PlaceOrder>();
         validator.RuleFor(order => order.Quantity).GreaterThan(0).WithErrorCode(code).WithMessage("Order more.");
 
         var invalid = Assert.IsType<Invalid>(validator.Check(new PlaceOrder(0, "")).Value);
-        Assert.Equal(new ErrorDetail("Quantity", "Order more.", code), Assert.Single(invalid.Details));
+        Assert.Equal(new Invalid(new ErrorDetail("Quantity", "Order more.")).WithErrorCode(code), invalid);
     }
 
     [Fact]

@@ -17,7 +17,8 @@ public sealed class OrderService
     {
         if (quantity < 1)
         {
-            return new Invalid(new ErrorDetail("quantity", "Order at least one.", OrderErrorCode.QuantityTooLow));
+            return new Invalid(new ErrorDetail("quantity", "Order at least one."))
+                .WithErrorCode(OrderCodes.QuantityTooLow);
         }
 
         var order = new Order(_orders.Keys.Max() + 1, quantity);
@@ -35,7 +36,7 @@ public sealed class OrderService
 
         if (order.Shipped)
         {
-            return new Conflict(new ErrorDetail($"Order {id} has already shipped.", OrderErrorCode.AlreadyShipped));
+            return new Conflict($"Order {id} has already shipped.").WithErrorCode(OrderCodes.AlreadyShipped);
         }
 
         _orders[id] = order with { Shipped = true };
@@ -46,7 +47,8 @@ public sealed class OrderService
     {
         if (quantity < 1)
         {
-            return new Invalid(new ErrorDetail("quantity", "Order at least one.", OrderErrorCode.QuantityTooLow));
+            return new Invalid(new ErrorDetail("quantity", "Order at least one."))
+                .WithErrorCode(OrderCodes.QuantityTooLow);
         }
 
         if (!Get(id).TryGet(out var order, out var error))
@@ -55,7 +57,7 @@ public sealed class OrderService
         }
 
         return order.Shipped
-            ? new Conflict(new ErrorDetail($"Order {id} has already shipped.", OrderErrorCode.AlreadyShipped))
+            ? new Conflict($"Order {id} has already shipped.").WithErrorCode(OrderCodes.AlreadyShipped)
             : _orders[id] = order with { Quantity = quantity };
     }
 
@@ -68,7 +70,7 @@ public sealed class OrderService
 
         if (order.Shipped)
         {
-            return new Conflict(new ErrorDetail($"Order {id} has already shipped.", OrderErrorCode.AlreadyShipped));
+            return new Conflict($"Order {id} has already shipped.").WithErrorCode(OrderCodes.AlreadyShipped);
         }
 
         _orders.Remove(id);

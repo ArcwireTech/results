@@ -2,31 +2,62 @@ namespace Arcwire.Results.Tests;
 
 public class ErrorTests
 {
-    [Fact]
-    public void A_detail_can_have_a_field_and_a_code()
-    {
-        Assert.Equal(new ErrorDetail(null, "message", null), new ErrorDetail("message"));
-        Assert.Equal(new ErrorDetail("field", "message", null), new ErrorDetail("field", "message"));
+    private static readonly ErrorCode<Error> AnyError = new("any");
 
-        var code = new ErrorCode("code", "Title");
-        Assert.Same(code, new ErrorDetail("field", "message", code).Code);
-        Assert.Equal(new ErrorDetail(null, "message", code), new ErrorDetail("message", code));
+    // A code for several errors.
+    private sealed record StockCode(string Value, string? Title = null) : IErrorCode<Conflict>, IErrorCode<Invalid>;
+
+    private static readonly StockCode TooFew = new("stock.too_few", "Not enough stock");
+
+    public static TheoryData<Error> ErrorsWithACode => new()
+    {
+        new Invalid("message").WithErrorCode(AnyError),
+        new Conflict("message").WithErrorCode(AnyError),
+        new NotFound("message").WithErrorCode(AnyError),
+        new Forbidden("message").WithErrorCode(AnyError),
+        new Failure("message").WithErrorCode(AnyError),
+        new RateLimited("message").WithErrorCode(AnyError),
+        new Unavailable("message").WithErrorCode(AnyError),
+    };
+
+    [Theory]
+    [MemberData(nameof(ErrorsWithACode), DisableDiscoveryEnumeration = true)]
+    public void Every_error_can_have_a_code(Error error)
+    {
+        Assert.True(error.HasErrorCode(AnyError));
+        Assert.False(error.HasErrorCode(TooFew));
+        Assert.Equal("message", error.Message);
     }
 
-    private sealed record StockCode(string Name) : ErrorCode($"stock.{Name}", "Stock")
+    [Fact]
+    public void A_code_goes_on_the_last_detail()
     {
-        public static readonly StockCode TooFew = new("too_few");
-        public static readonly StockCode Discontinued = new("discontinued");
+        var error = new Invalid(new ErrorDetail("quantity", "Too many."))
+            .WithErrorCode(TooFew)
+            .And(new ErrorDetail("postcode", "Missing."))
+            .And("Closed.")
+            .WithErrorCode(AnyError);
+
+        Assert.Equal([TooFew, null, AnyError], error.Details.Select(detail => detail.Code));
+        Assert.Equal("Too many. Missing. Closed.", error.Message);
+        Assert.True(error.HasErrorCode(TooFew));
     }
 
     [Fact]
-    public void A_code_from_a_catalogue_can_be_matched()
+    public void Adding_a_code_keeps_the_rest_of_the_error()
     {
-        var error = new Conflict(new ErrorDetail("quantity", "Only 3 left.", StockCode.TooFew));
+        var wait = TimeSpan.FromSeconds(30);
 
-        Assert.Equal("stock.too_few", error.Details[0].Code!.Value);
-        Assert.True(error.Details[0].Code == StockCode.TooFew);
-        Assert.False(error.Details[0].Code == StockCode.Discontinued);
+        Assert.Equal(wait, new RateLimited("slow down", wait).WithErrorCode(AnyError).RetryAfter);
+        Assert.NotEqual(new NotFound("missing"), new NotFound("missing").WithErrorCode(AnyError));
+        Assert.Equal(new Conflict("x").WithErrorCode(TooFew), new Conflict("x").WithErrorCode(TooFew));
+    }
+
+    [Fact]
+    public void A_detail_can_have_a_field()
+    {
+        Assert.Equal(new ErrorDetail(null, "message"), new ErrorDetail("message"));
+        Assert.Equal("field", new ErrorDetail("field", "message").Field);
     }
 
     [Fact]
