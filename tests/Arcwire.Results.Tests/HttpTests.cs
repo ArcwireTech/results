@@ -34,7 +34,7 @@ public class HttpTests
         get
         {
             Result<int> value = 5;
-            var (http, empty) = (value.ToHttpResult(), Result.Success.ToHttpResult());
+            var (http, empty) = (value.ToHttp(), Result.Success.ToHttp());
 
             return new()
             {
@@ -72,7 +72,7 @@ public class HttpTests
     {
         Result<int> value = new NotFound("message");
         Result empty = new NotFound("message");
-        var (http, none) = (value.ToHttpResult(), empty.ToHttpResult());
+        var (http, none) = (value.ToHttp(), empty.ToHttp());
         static string Fail(int id) => throw new InvalidOperationException("Only for success.");
 
         foreach (var result in new IResult[]
@@ -114,7 +114,7 @@ public class HttpTests
     public async Task Every_detail_is_in_the_body()
     {
         var (response, body) = await Execute(new Conflict(new ErrorDetail("quantity", "Only 3 left."))
-            .WithErrorCode(new ErrorCode<Conflict>("stock", "Out of stock"))
+            .WithCode(new ErrorCode<Conflict>("stock", "Out of stock"))
             .And("Closed today."));
 
         Assert.Equal(409, response.StatusCode);
@@ -156,10 +156,10 @@ public class HttpTests
         await app.StartAsync(TestContext.Current.CancellationToken);
 
         var response = await app.GetTestClient().GetAsync("/conflict", TestContext.Current.CancellationToken);
-        var body = await response.Content.ReadFromJsonAsync<ErrorProblemDetails>(TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadFromJsonAsync<ErrorResponse>(TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Equal([new ErrorProblemItem("quantity", "Only 3 left.", "stock", "Out of stock")], body!.Errors);
+        Assert.Equal([new ErrorResponseItem("quantity", "Only 3 left.", "stock", "Out of stock")], body!.Errors);
     }
 
     [Theory]
@@ -176,7 +176,7 @@ public class HttpTests
         var responses = document["paths"]![path]![method]!["responses"]!.AsObject();
 
         Assert.Equal([success, "400", "403", "404", "409", "422", "429", "503"], responses.Select(r => r.Key).Order());
-        Assert.NotNull(document["components"]!["schemas"]!["ErrorProblemDetails"]!["properties"]!["errors"]);
+        Assert.NotNull(document["components"]!["schemas"]!["ErrorResponse"]!["properties"]!["errors"]);
     }
 
     private static async Task<(HttpResponse Response, JsonNode Body)> Execute(Error error)

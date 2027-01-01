@@ -4,5 +4,5 @@ namespace Arcwire.Results;
 public sealed record Forbidden(ErrorDetail Detail) : Error(Detail.Message)
 {
     /// <summary>Adds a code that fits this error.</summary>
-    public Forbidden WithErrorCode(IErrorCode<Forbidden> code) => this with { Detail = Detail with { Code = code } };
+    public Forbidden WithCode(IErrorCode<Forbidden> code) => this with { Detail = Detail with { Code = code } };
 }

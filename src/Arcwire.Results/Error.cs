@@ -7,7 +7,7 @@ namespace Arcwire.Results;
 public closed record Error(string Message)
 {
     /// <summary>Whether any of the details has this code. Codes are compared by <see cref="IErrorCode.Value"/>.</summary>
-    public bool HasErrorCode(IErrorCode code)
+    public bool HasCode(IErrorCode code)
     {
         IReadOnlyList<ErrorDetail> details = this switch
         {

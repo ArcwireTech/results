@@ -9,7 +9,7 @@ public sealed record ErrorDetail(string? Field, string Message)
     public ErrorDetail(string message) : this(null, message) { }
 
     /// <summary>
-    /// A code that callers can match on, if there is one. It is set with <c>WithErrorCode</c> on the error,
+    /// A code that callers can match on, if there is one. It is set with <c>WithCode</c> on the error,
     /// because the error decides which codes fit.
     /// </summary>
     public IErrorCode? Code { get; internal init; }

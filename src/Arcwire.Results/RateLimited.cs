@@ -6,5 +6,5 @@ namespace Arcwire.Results;
 public sealed record RateLimited(ErrorDetail Detail, TimeSpan? RetryAfter = null) : Error(Detail.Message)
 {
     /// <summary>Adds a code that fits this error.</summary>
-    public RateLimited WithErrorCode(IErrorCode<RateLimited> code) => this with { Detail = Detail with { Code = code } };
+    public RateLimited WithCode(IErrorCode<RateLimited> code) => this with { Detail = Detail with { Code = code } };
 }

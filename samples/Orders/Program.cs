@@ -11,16 +11,16 @@ var app = builder.Build();
 app.MapOpenApi();
 
 app.MapGet("/orders/{id:int}", (int id, OrderService orders) =>
-    orders.Get(id).ToHttpResult());
+    orders.Get(id).ToHttp());
 
 app.MapPut("/orders/{id:int}/quantity/{quantity:int}", (int id, int quantity, OrderService orders) =>
-    orders.ChangeQuantity(id, quantity).ToHttpResult());
+    orders.ChangeQuantity(id, quantity).ToHttp());
 
 app.MapPost("/orders/{quantity:int}", (int quantity, OrderService orders) =>
-    orders.Place(quantity).ToHttpResult().Created(order => $"/orders/{order.Id}"));
+    orders.Place(quantity).ToHttp().Created(order => $"/orders/{order.Id}"));
 
 app.MapPost("/orders/{id:int}/shipment", (int id, OrderService orders) =>
-    orders.Ship(id).ToHttpResult());
+    orders.Ship(id).ToHttp());
 
 app.MapDelete("/orders/{id:int}", IResult (int id, OrderService orders) =>
     orders.Cancel(id) switch

@@ -61,22 +61,22 @@ public static class OrderCodes
         new("orders.quantity_too_low", "The quantity is too low");
 }
 
-return new Conflict($"Order {id} has already shipped.").WithErrorCode(OrderCodes.AlreadyShipped);
+return new Conflict($"Order {id} has already shipped.").WithCode(OrderCodes.AlreadyShipped);
 ```
 
 The compiler rejects `OrderCodes.QuantityTooLow` there, because it only fits an `Invalid`. An `ErrorCode<Error>` fits any error. The few codes that fit several need a record that implements `IErrorCode<T>` for each one.
 
-`Invalid` and `Conflict` can have a code for each detail. `WithErrorCode` applies to the last one:
+`Invalid` and `Conflict` can have a code for each detail. `WithCode` applies to the last one:
 
 ```csharp
-return new Invalid(new ErrorDetail("quantity", "Order at least one.")).WithErrorCode(OrderCodes.QuantityTooLow)
+return new Invalid(new ErrorDetail("quantity", "Order at least one.")).WithCode(OrderCodes.QuantityTooLow)
     .And(new ErrorDetail("postcode", "Enter a postcode."));
 ```
 
 A caller that cares can check for a code, and everyone else still handles a `Conflict`:
 
 ```csharp
-Conflict conflict when conflict.HasErrorCode(OrderCodes.AlreadyShipped) => "Too late to change",
+Conflict conflict when conflict.HasCode(OrderCodes.AlreadyShipped) => "Too late to change",
 Conflict => "Not right now",
 ```
 
@@ -164,16 +164,16 @@ The codes are FluentValidation's own, such as `NotEmptyValidator`. If a client r
 `Arcwire.Results.AspNetCore` turns a result into a minimal API response, with errors as problem details (`Invalid` is 400, `Forbidden` 403, `NotFound` 404, `Conflict` 409, `Failure` 422, `RateLimited` 429 and `Unavailable` 503):
 
 ```csharp
-app.MapGet("/orders/{id:int}", (int id, OrderService orders) => orders.Get(id).ToHttpResult());
+app.MapGet("/orders/{id:int}", (int id, OrderService orders) => orders.Get(id).ToHttp());
 ```
 
-Success is always a 200, with the value if there is one. To send something else, choose it after `ToHttpResult()`:
+Success is always a 200, with the value if there is one. To send something else, choose it after `ToHttp()`:
 
 ```csharp
-orders.Place(command).ToHttpResult().Created(order => $"/orders/{order.Id}")  // 201 with its URL
-orders.Queue(command).ToHttpResult().Accepted()                               // 202, not finished yet
-orders.Update(command).ToHttpResult().NoContent()                             // 204, leaving the value out
-orders.Invoice(id).ToHttpResult().As(pdf => TypedResults.File(pdf))           // anything else
+orders.Place(command).ToHttp().Created(order => $"/orders/{order.Id}")  // 201 with its URL
+orders.Queue(command).ToHttp().Accepted()                               // 202, not finished yet
+orders.Update(command).ToHttp().NoContent()                             // 204, leaving the value out
+orders.Invoice(id).ToHttp().As(pdf => TypedResults.File(pdf))           // anything else
 ```
 
 These only change the response for success. An error is always sent as problem details.
@@ -196,9 +196,9 @@ Every error has the same body, with each detail in `errors`:
 
 Field names are converted to camel case to match the JSON, so `Lines[0].Sku` becomes `lines[0].sku`.
 
-This isn't the shape that ASP.NET Core uses for its own validation errors, so a client can't read it as `HttpValidationProblemDetails`. Use `ErrorProblemDetails` instead. `RetryAfter` is sent as a `Retry-After` header.
+This isn't the shape that ASP.NET Core uses for its own validation errors, so a client can't read it as `HttpValidationProblemDetails`. Use `ErrorResponse` instead. `RetryAfter` is sent as a `Retry-After` header.
 
-OpenAPI describes all of the errors for an endpoint that returns `ToHttpResult()`. An endpoint that returns a plain `IResult` has to describe its own, with `ProducesProblem`.
+OpenAPI describes all of the errors for an endpoint that returns `ToHttp()`. An endpoint that returns a plain `IResult` has to describe its own, with `ProducesProblem`.
 
 [samples/Orders](samples/Orders) is a working API that uses all of this.
 
@@ -211,7 +211,7 @@ The compiler checks `switch` expressions. The package comes with analysers for s
 | ARC001 | Warning | A result that is ignored, so a failure would go unnoticed. Assign it to `_` if that is deliberate |
 | ARC002 | Warning | A `switch` statement that misses a case |
 | ARC003 | Suggestion | Reading `.Value`, which is untyped and may be an error |
-| ARC004 | Warning | An endpoint or controller action that returns a result without `ToHttpResult()`, so an error would be sent as a 200 |
+| ARC004 | Warning | An endpoint or controller action that returns a result without `ToHttp()`, so an error would be sent as a 200 |
 
 They cover `Result`, `Result<T>`, tasks that return one, and your own unions if one of the cases is an `Error`. Change a severity in `.editorconfig`, such as `dotnet_diagnostic.ARC001.severity = error`.
 
@@ -235,9 +235,9 @@ They cover `Result`, `Result<T>`, tasks that return one, and your own unions if 
 | `Result<T>.Error("…")` | `new Failure("…")` |
 | `result.Status` and `result.IsSuccess` | `switch`, or `TryGet` |
 | `result.Value` | the value from the `switch` or `TryGet`. Don't use `.Value`, which is the untyped contents of the union |
-| `ToMinimalApiResult()` and `ToActionResult()` | `ToHttpResult()`. A controller action returns `IResult` |
-| `Result<T>.Created(value, location)` | `value`, then `.ToHttpResult().Created(…)` in the endpoint |
-| `Result.NoContent()` | `Result.Success`, then `.ToHttpResult().NoContent()` in the endpoint |
+| `ToMinimalApiResult()` and `ToActionResult()` | `ToHttp()`. A controller action returns `IResult` |
+| `Result<T>.Created(value, location)` | `value`, then `.ToHttp().Created(…)` in the endpoint |
+| `Result.NoContent()` | `Result.Success`, then `.ToHttp().NoContent()` in the endpoint |
 
 There is no equivalent of:
 

@@ -11,5 +11,5 @@ public sealed record Invalid(params IReadOnlyList<ErrorDetail> Details) : Error(
     public Invalid And(ErrorDetail detail) => new([.. Details, detail]);
 
     /// <summary>Adds a code that fits this error. With several details, it goes on the last one.</summary>
-    public Invalid WithErrorCode(IErrorCode<Invalid> code) => new([.. Details.SkipLast(1), Details[^1] with { Code = code }]);
+    public Invalid WithCode(IErrorCode<Invalid> code) => new([.. Details.SkipLast(1), Details[^1] with { Code = code }]);
 }

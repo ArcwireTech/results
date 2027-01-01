@@ -11,21 +11,21 @@ public class ErrorTests
 
     public static TheoryData<Error> ErrorsWithACode => new()
     {
-        new Invalid("message").WithErrorCode(AnyError),
-        new Conflict("message").WithErrorCode(AnyError),
-        new NotFound("message").WithErrorCode(AnyError),
-        new Forbidden("message").WithErrorCode(AnyError),
-        new Failure("message").WithErrorCode(AnyError),
-        new RateLimited("message").WithErrorCode(AnyError),
-        new Unavailable("message").WithErrorCode(AnyError),
+        new Invalid("message").WithCode(AnyError),
+        new Conflict("message").WithCode(AnyError),
+        new NotFound("message").WithCode(AnyError),
+        new Forbidden("message").WithCode(AnyError),
+        new Failure("message").WithCode(AnyError),
+        new RateLimited("message").WithCode(AnyError),
+        new Unavailable("message").WithCode(AnyError),
     };
 
     [Theory]
     [MemberData(nameof(ErrorsWithACode), DisableDiscoveryEnumeration = true)]
     public void Every_error_can_have_a_code(Error error)
     {
-        Assert.True(error.HasErrorCode(AnyError));
-        Assert.False(error.HasErrorCode(TooFew));
+        Assert.True(error.HasCode(AnyError));
+        Assert.False(error.HasCode(TooFew));
         Assert.Equal("message", error.Message);
     }
 
@@ -33,14 +33,14 @@ public class ErrorTests
     public void A_code_goes_on_the_last_detail()
     {
         var error = new Invalid(new ErrorDetail("quantity", "Too many."))
-            .WithErrorCode(TooFew)
+            .WithCode(TooFew)
             .And(new ErrorDetail("postcode", "Missing."))
             .And("Closed.")
-            .WithErrorCode(AnyError);
+            .WithCode(AnyError);
 
         Assert.Equal([TooFew, null, AnyError], error.Details.Select(detail => detail.Code));
         Assert.Equal("Too many. Missing. Closed.", error.Message);
-        Assert.True(error.HasErrorCode(TooFew));
+        Assert.True(error.HasCode(TooFew));
     }
 
     [Fact]
@@ -48,9 +48,9 @@ public class ErrorTests
     {
         var wait = TimeSpan.FromSeconds(30);
 
-        Assert.Equal(wait, new RateLimited("slow down", wait).WithErrorCode(AnyError).RetryAfter);
-        Assert.NotEqual(new NotFound("missing"), new NotFound("missing").WithErrorCode(AnyError));
-        Assert.Equal(new Conflict("x").WithErrorCode(TooFew), new Conflict("x").WithErrorCode(TooFew));
+        Assert.Equal(wait, new RateLimited("slow down", wait).WithCode(AnyError).RetryAfter);
+        Assert.NotEqual(new NotFound("missing"), new NotFound("missing").WithCode(AnyError));
+        Assert.Equal(new Conflict("x").WithCode(TooFew), new Conflict("x").WithCode(TooFew));
     }
 
     [Fact]

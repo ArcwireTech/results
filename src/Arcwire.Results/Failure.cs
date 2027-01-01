@@ -4,5 +4,5 @@ namespace Arcwire.Results;
 public sealed record Failure(ErrorDetail Detail) : Error(Detail.Message)
 {
     /// <summary>Adds a code that fits this error.</summary>
-    public Failure WithErrorCode(IErrorCode<Failure> code) => this with { Detail = Detail with { Code = code } };
+    public Failure WithCode(IErrorCode<Failure> code) => this with { Detail = Detail with { Code = code } };
 }

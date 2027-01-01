@@ -11,5 +11,5 @@ public sealed record Conflict(params IReadOnlyList<ErrorDetail> Details) : Error
     public Conflict And(ErrorDetail detail) => new([.. Details, detail]);
 
     /// <summary>Adds a code that fits this error. With several details, it goes on the last one.</summary>
-    public Conflict WithErrorCode(IErrorCode<Conflict> code) => new([.. Details.SkipLast(1), Details[^1] with { Code = code }]);
+    public Conflict WithCode(IErrorCode<Conflict> code) => new([.. Details.SkipLast(1), Details[^1] with { Code = code }]);
 }

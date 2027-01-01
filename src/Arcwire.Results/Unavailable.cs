@@ -6,5 +6,5 @@ namespace Arcwire.Results;
 public sealed record Unavailable(ErrorDetail Detail, TimeSpan? RetryAfter = null) : Error(Detail.Message)
 {
     /// <summary>Adds a code that fits this error.</summary>
-    public Unavailable WithErrorCode(IErrorCode<Unavailable> code) => this with { Detail = Detail with { Code = code } };
+    public Unavailable WithCode(IErrorCode<Unavailable> code) => this with { Detail = Detail with { Code = code } };
 }

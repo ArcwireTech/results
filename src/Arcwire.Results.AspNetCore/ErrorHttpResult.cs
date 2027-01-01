@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Arcwire.Results.AspNetCore;
 
 /// <summary>Writes an <see cref="Error"/> as a problem details response.</summary>
-public sealed class ErrorHttpResult : IResult, IEndpointMetadataProvider, IStatusCodeHttpResult, IValueHttpResult<ErrorProblemDetails>
+public sealed class ErrorHttpResult : IResult, IEndpointMetadataProvider, IStatusCodeHttpResult, IValueHttpResult<ErrorResponse>
 {
     private static readonly int[] StatusCodesUsed =
     [
@@ -36,13 +36,13 @@ public sealed class ErrorHttpResult : IResult, IEndpointMetadataProvider, IStatu
 
         StatusCode = statusCode;
         RetryAfter = retryAfter;
-        Value = new ErrorProblemDetails
+        Value = new ErrorResponse
         {
             Status = statusCode,
             Detail = error.Message,
             Errors =
             [
-                .. details.Select(detail => new ErrorProblemItem(
+                .. details.Select(detail => new ErrorResponseItem(
                     FieldName.ToJson(detail.Field), detail.Message, detail.Code?.Value, detail.Code?.Title)),
             ],
         };
@@ -55,7 +55,7 @@ public sealed class ErrorHttpResult : IResult, IEndpointMetadataProvider, IStatu
     public TimeSpan? RetryAfter { get; }
 
     /// <summary>The body of the response.</summary>
-    public ErrorProblemDetails Value { get; }
+    public ErrorResponse Value { get; }
 
     int? IStatusCodeHttpResult.StatusCode => StatusCode;
 
@@ -86,7 +86,7 @@ public sealed class ErrorHttpResult : IResult, IEndpointMetadataProvider, IStatu
         foreach (var statusCode in StatusCodesUsed)
         {
             builder.Metadata.Add(new ProducesResponseTypeMetadata(
-                statusCode, typeof(ErrorProblemDetails), ["application/problem+json"]));
+                statusCode, typeof(ErrorResponse), ["application/problem+json"]));
         }
     }
 }

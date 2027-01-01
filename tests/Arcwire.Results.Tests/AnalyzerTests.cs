@@ -66,10 +66,10 @@ public class AnalyzerTests
     public Task Reports_an_endpoint_that_returns_a_result(string code) => Expect(code, "ARC004");
 
     [Theory]
-    [InlineData("void M(WebApplication app, Func<Result<int>> f) { app.MapGet(\"/\", () => f().ToHttpResult()); }")]
-    [InlineData("void M(WebApplication app, Func<Result> f) { app.MapPost(\"/\", () => f().ToHttpResult().Accepted()); }")]
+    [InlineData("void M(WebApplication app, Func<Result<int>> f) { app.MapGet(\"/\", () => f().ToHttp()); }")]
+    [InlineData("void M(WebApplication app, Func<Result> f) { app.MapPost(\"/\", () => f().ToHttp().Accepted()); }")]
     [InlineData("void M(WebApplication app) { app.MapGet(\"/\", () => 1); }")]
-    [InlineData("public class Orders : ControllerBase { public IResult Get() => ((Result<int>)1).ToHttpResult(); }")]
+    [InlineData("public class Orders : ControllerBase { public IResult Get() => ((Result<int>)1).ToHttp(); }")]
     [InlineData("public class Orders : ControllerBase { [NonAction] public Result<int> Get() => 1; private Result Other() => Result.Success; }")]
     [InlineData("public class Orders { public Result<int> Get() => 1; }")]
     public Task Allows_an_endpoint_that_converts_its_result(string code) => Expect(code);

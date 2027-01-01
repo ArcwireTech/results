@@ -12,7 +12,7 @@ public sealed class UnconvertedEndpointAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor Rule = new(
         "ARC004",
         "An endpoint returns a result without converting it",
-        "The endpoint returns a result as it is, so an error would be sent as a 200. Convert it with 'ToHttpResult'.",
+        "The endpoint returns a result as it is, so an error would be sent as a 200. Convert it with 'ToHttp'.",
         "Usage",
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true);

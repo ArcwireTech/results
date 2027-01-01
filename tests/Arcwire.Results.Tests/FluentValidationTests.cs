@@ -49,7 +49,7 @@ public class FluentValidationTests
         validator.RuleFor(order => order.Quantity).GreaterThan(0).WithErrorCode(code).WithMessage("Order more.");
 
         var invalid = Assert.IsType<Invalid>(validator.Check(new PlaceOrder(0, "")).Value);
-        Assert.Equal(new Invalid(new ErrorDetail("Quantity", "Order more.")).WithErrorCode(code), invalid);
+        Assert.Equal(new Invalid(new ErrorDetail("Quantity", "Order more.")).WithCode(code), invalid);
     }
 
     [Fact]

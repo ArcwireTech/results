@@ -30,7 +30,7 @@ public static class ValidatorExtensions
 
             if (Code(failure) is { } code)
             {
-                invalid = invalid.WithErrorCode(code);
+                invalid = invalid.WithCode(code);
             }
         }
 
