@@ -53,6 +53,3 @@ public union Result<T>(T, Error) where T : notnull
     private static InvalidOperationException Empty() =>
         new($"This Result<{typeof(T).Name}> is empty. It was never given a value or an error.");
 }
-
-/// <summary>The value of a result that has nothing to return, as in <c>Result&lt;Success&gt;</c>.</summary>
-public readonly record struct Success;

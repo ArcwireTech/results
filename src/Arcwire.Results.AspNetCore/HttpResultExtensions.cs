@@ -3,37 +3,17 @@ using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Arcwire.Results.AspNetCore;
 
-/// <summary>Turns results into minimal API responses.</summary>
+/// <summary>Turns results into HTTP responses.</summary>
 public static class HttpResultExtensions
 {
     /// <summary>Returns 200 with the value, or a problem details response for the error.</summary>
-    public static Results<Ok<T>, ProblemHttpResult> ToHttpResult<T>(this Result<T> result) where T : notnull =>
+    public static Results<Ok<T>, ErrorHttpResult> ToHttpResult<T>(this Result<T> result) where T : notnull =>
         result.TryGet(out var value, out var error) ? TypedResults.Ok(value) : error.ToProblem();
 
     /// <summary>Returns 204, or a problem details response for the error.</summary>
-    public static Results<NoContent, ProblemHttpResult> ToHttpResult(this Result<Success> result) =>
+    public static Results<NoContent, ErrorHttpResult> ToHttpResult(this Result<Success> result) =>
         result.TryGet(out _, out var error) ? TypedResults.NoContent() : error.ToProblem();
 
     /// <summary>Converts an error to a problem details response.</summary>
-    public static ProblemHttpResult ToProblem(this Error error) => error switch
-    {
-        Invalid invalid => TypedResults.Problem(new HttpValidationProblemDetails(ByField(invalid))
-        {
-            Status = StatusCodes.Status400BadRequest,
-        }),
-        Unauthorized => Problem(error, StatusCodes.Status401Unauthorized),
-        Forbidden => Problem(error, StatusCodes.Status403Forbidden),
-        NotFound => Problem(error, StatusCodes.Status404NotFound),
-        Conflict => Problem(error, StatusCodes.Status409Conflict),
-        Failure => Problem(error, StatusCodes.Status422UnprocessableEntity),
-        Unavailable => Problem(error, StatusCodes.Status503ServiceUnavailable),
-    };
-
-    private static ProblemHttpResult Problem(Error error, int statusCode) =>
-        TypedResults.Problem(detail: error.Message, statusCode: statusCode);
-
-    private static Dictionary<string, string[]> ByField(Invalid invalid) =>
-        invalid.Failures
-            .GroupBy(failure => failure.Field, failure => failure.Message)
-            .ToDictionary(field => field.Key, field => field.ToArray());
+    public static ErrorHttpResult ToProblem(this Error error) => new(error);
 }
