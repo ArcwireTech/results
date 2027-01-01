@@ -76,7 +76,6 @@ public class AnalyzerTests
 
     [Theory]
     [InlineData("void M(Invalid error) { error.WithDetail(\"x\"); }", "ARC005")]
-    [InlineData("void M(NotFound error, ErrorCode<Error> code) { error.WithCode(code); }", "ARC005")]
     [InlineData("void M(Invalid error) { error = error.WithDetail(\"x\"); }")]
     [InlineData("void M(Invalid error) { _ = error.WithDetail(\"x\"); }")]
     [InlineData("Error M(Invalid error) => error.WithDetail(\"x\");")]

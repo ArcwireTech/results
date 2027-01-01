@@ -2,74 +2,76 @@ namespace Arcwire.Results.Tests;
 
 public class ErrorTests
 {
-    private static readonly ErrorCode<Error> AnyError = new("any");
+    private sealed record AlreadyShipped(int OrderId) : Conflict($"Order {OrderId} has already shipped.");
 
-    // A code for several errors.
-    private sealed record StockCode(string Value, string? Title = null) : IErrorCode<Conflict>, IErrorCode<Invalid>;
-
-    private static readonly StockCode TooFew = new("stock.too_few", "Not enough stock");
-
-    public static TheoryData<Error> ErrorsWithACode => new()
+    private sealed record OutOfStock() : Conflict("None left.")
     {
-        new Invalid("message").WithDetail("detail", AnyError),
-        new Conflict("message").WithDetail("detail", AnyError),
-        new NotFound("message").WithCode(AnyError),
-        new Forbidden("message").WithCode(AnyError),
-        new Failure("message").WithCode(AnyError),
-        new RateLimited("message").WithCode(AnyError),
-        new Unavailable("message").WithCode(AnyError),
-    };
-
-    public static TheoryData<Error> ErrorsWithoutACode => new()
-    {
-        new Invalid("message").WithDetail("detail"),
-        new Conflict("message"),
-        new NotFound("message"),
-        new Forbidden("message"),
-        new Failure("message"),
-        new RateLimited("message"),
-        new Unavailable("message"),
-    };
-
-    [Theory]
-    [MemberData(nameof(ErrorsWithACode), DisableDiscoveryEnumeration = true)]
-    public void Every_error_can_have_a_code(Error error)
-    {
-        Assert.True(error.HasCode(AnyError));
-        Assert.False(error.HasCode(TooFew));
-        Assert.Equal("message", error.Message);
+        public override string Code => "orders.out_of_stock";
     }
 
-    [Theory]
-    [MemberData(nameof(ErrorsWithoutACode), DisableDiscoveryEnumeration = true)]
-    public void A_code_is_optional(Error error) => Assert.False(error.HasCode(AnyError));
+    private union CancelResult(Success, NotFound, AlreadyShipped);
+
+    [Fact]
+    public void The_code_is_the_name_of_the_type_unless_it_is_overridden()
+    {
+        Assert.Equal("NotFound", new NotFound("message").Code);
+        Assert.Equal("AlreadyShipped", new AlreadyShipped(2).Code);
+        Assert.Equal("orders.out_of_stock", new OutOfStock().Code);
+    }
+
+    [Fact]
+    public void A_specific_error_is_handled_by_its_parent()
+    {
+        static string Describe(Result result) => result switch
+        {
+            Success => "success",
+            Conflict => "conflict",
+            Error => "another error",
+        };
+
+        Assert.Equal("conflict", Describe(new AlreadyShipped(2)));
+        Assert.Equal("another error", Describe(new NotFound("message")));
+    }
+
+    [Fact]
+    public void A_specific_error_can_be_handled_on_its_own()
+    {
+        Result result = new AlreadyShipped(2);
+        CancelResult cancelled = new AlreadyShipped(3);
+
+        Assert.Equal(2, result is AlreadyShipped shipped ? shipped.OrderId : 0);
+        Assert.Equal(3, cancelled switch { Success => 0, NotFound => 0, AlreadyShipped error => error.OrderId });
+    }
+
+    [Fact]
+    public void A_specific_error_keeps_its_type_when_a_detail_is_added()
+    {
+        var error = new AlreadyShipped(2).WithDetail("quantity", "Too late.");
+
+        Assert.Equal("AlreadyShipped", error.Code);
+        Assert.Single(error.Details);
+    }
 
     [Fact]
     public void Details_are_kept_in_order()
     {
         var error = new Invalid()
-            .WithDetail("quantity", "Too many.", TooFew)
+            .WithDetail("quantity", "Too many.", "quantity.max")
             .WithDetail("postcode", "Missing.")
-            .WithDetail("Closed.", AnyError)
-            .WithDetail("Full.");
+            .WithDetail("Closed.");
 
-        Assert.Equal(["quantity", "postcode", null, null], error.Details.Select(detail => detail.Field));
-        Assert.Equal(["Too many.", "Missing.", "Closed.", "Full."], error.Details.Select(detail => detail.Message));
-        Assert.Equal([TooFew, null, AnyError, null], error.Details.Select(detail => detail.Code));
-        Assert.True(error.HasCode(TooFew));
+        Assert.Equal(["quantity", "postcode", null], error.Details.Select(detail => detail.Field));
+        Assert.Equal(["Too many.", "Missing.", "Closed."], error.Details.Select(detail => detail.Message));
+        Assert.Equal(["quantity.max", null, null], error.Details.Select(detail => detail.Code));
     }
 
     [Fact]
-    public void Adding_to_an_error_does_not_change_the_original()
+    public void Adding_a_detail_does_not_change_the_original()
     {
         var conflict = new Conflict("message");
-        var missing = new NotFound("message");
-
         _ = conflict.WithDetail("detail");
-        _ = missing.WithCode(AnyError);
 
         Assert.Empty(conflict.Details);
-        Assert.Null(missing.Code);
     }
 
     [Fact]
@@ -78,24 +80,27 @@ public class ErrorTests
         var wait = TimeSpan.FromSeconds(30);
 
         Assert.Null(new RateLimited("slow down").RetryAfter);
-        Assert.Equal(wait, new RateLimited("slow down", wait).WithCode(AnyError).RetryAfter);
-        Assert.Equal(wait, new Unavailable("down", wait).WithCode(AnyError).RetryAfter);
+        Assert.Equal(wait, new RateLimited("slow down", wait).RetryAfter);
+        Assert.Equal(wait, new Unavailable("down", wait).RetryAfter);
     }
 
     [Fact]
-    public void Errors_with_the_same_content_are_equal()
+    public void Errors_with_the_same_type_and_content_are_equal()
     {
         static Invalid Two(string first, string second) => new Invalid().WithDetail(first).WithDetail(second);
 
         Assert.Equal(new NotFound("missing"), new NotFound("missing"));
-        Assert.NotEqual(new NotFound("missing"), new NotFound("missing").WithCode(AnyError));
         Assert.Equal(Two("one", "two"), Two("one", "two"));
         Assert.Equal(Two("one", "two").GetHashCode(), Two("one", "two").GetHashCode());
         Assert.NotEqual(Two("one", "two"), Two("two", "one"));
         Assert.NotEqual<Error>(new Invalid("one"), new Conflict("one"));
+        Assert.NotEqual(new Conflict("Order 2 has already shipped."), new AlreadyShipped(2));
     }
 
     [Fact]
-    public void Details_are_shown_when_an_error_is_logged() =>
+    public void Everything_about_an_error_is_shown_when_it_is_logged()
+    {
         Assert.Contains("Too few.", new Invalid().WithDetail("quantity", "Too few.").ToString());
+        Assert.Contains("OrderId = 2", new AlreadyShipped(2).ToString());
+    }
 }

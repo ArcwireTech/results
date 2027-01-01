@@ -11,13 +11,13 @@ public sealed class OrderService
     };
 
     public Result<Order> Get(int id) =>
-        _orders.TryGetValue(id, out var order) ? order : NoSuchOrder(id);
+        _orders.TryGetValue(id, out var order) ? order : new NotFound($"Order {id} doesn't exist.");
 
     public Result<Order> Place(int quantity)
     {
         if (quantity < 1)
         {
-            return new Invalid().WithDetail("quantity", "Order at least one.", OrderCodes.QuantityTooLow);
+            return new Invalid().WithDetail("quantity", "Order at least one.");
         }
 
         var order = new Order(_orders.Keys.Max() + 1, quantity);
@@ -35,7 +35,7 @@ public sealed class OrderService
 
         if (order.Shipped)
         {
-            return AlreadyShipped(id);
+            return new AlreadyShipped(id);
         }
 
         _orders[id] = order with { Shipped = true };
@@ -46,7 +46,7 @@ public sealed class OrderService
     {
         if (quantity < 1)
         {
-            return new Invalid().WithDetail("quantity", "Order at least one.", OrderCodes.QuantityTooLow);
+            return new Invalid().WithDetail("quantity", "Order at least one.");
         }
 
         if (!Get(id).TryGet(out var order, out var error))
@@ -55,7 +55,7 @@ public sealed class OrderService
         }
 
         return order.Shipped
-            ? AlreadyShipped(id)
+            ? new AlreadyShipped(id)
             : _orders[id] = order with { Quantity = quantity };
     }
 
@@ -63,21 +63,15 @@ public sealed class OrderService
     {
         if (!_orders.TryGetValue(id, out var order))
         {
-            return NoSuchOrder(id);
+            return new NotFound($"Order {id} doesn't exist.");
         }
 
         if (order.Shipped)
         {
-            return AlreadyShipped(id);
+            return new AlreadyShipped(id);
         }
 
         _orders.Remove(id);
         return order;
     }
-
-    private static Conflict AlreadyShipped(int id) =>
-        new Conflict($"Order {id} can't be changed.").WithDetail("It has already shipped.", OrderCodes.AlreadyShipped);
-
-    private static NotFound NoSuchOrder(int id) =>
-        new NotFound($"Order {id} doesn't exist.").WithCode(OrderCodes.NoSuchOrder);
 }

@@ -18,15 +18,15 @@ public Result<Order> Get(int id) =>
     _orders.TryGetValue(id, out var order) ? order : new NotFound($"Order {id} doesn't exist.");
 ```
 
-| Error | Use it when | Can have |
+| Error | Use it when | Can also have |
 | --- | --- | --- |
-| `NotFound` | It doesn't exist | A code |
-| `Forbidden` | The caller isn't allowed to do this | A code |
-| `Failure` | It is expected, and nothing else fits | A code |
-| `RateLimited` | The caller has reached a limit | A code and a `RetryAfter` |
-| `Unavailable` | A dependency failed, or its circuit breaker is open | A code and a `RetryAfter` |
-| `Invalid` | The input is wrong, whatever the current state is | Details, each with a field and a code |
-| `Conflict` | The input is fine, but the current state doesn't allow it | Details, each with a field and a code |
+| `NotFound` | It doesn't exist | |
+| `Forbidden` | The caller isn't allowed to do this | |
+| `Failure` | It is expected, and nothing else fits | |
+| `RateLimited` | The caller has reached a limit | A `RetryAfter` |
+| `Unavailable` | A dependency failed, or its circuit breaker is open | A `RetryAfter` |
+| `Invalid` | The input is wrong, whatever the current state is | Details |
+| `Conflict` | The input is fine, but the current state doesn't allow it | Details |
 
 Every error has a message. `Invalid` and `Conflict` can also say everything that is wrong, one detail at a time:
 
@@ -39,7 +39,7 @@ return new Invalid("The order isn't valid.")
     .WithDetail("We don't deliver on Sundays.");
 ```
 
-With two strings, the field comes first. The message of an `Invalid` is optional. Errors don't change, so `WithDetail` returns a copy.
+With two strings, the field comes first. A third is a code for that detail. The message of an `Invalid` is optional. Errors don't change, so `WithDetail` returns a copy.
 
 For a method with nothing to return, use `Result`:
 
@@ -48,43 +48,30 @@ public Result Delete(int id) =>
     _orders.Remove(id) ? Result.Success : new NotFound($"Order {id} doesn't exist.");
 ```
 
-### Error codes
+### Your own errors
 
-The seven errors are fixed, so a `switch` can always handle them all. To be more specific, add a code from your own catalogue. A code has a value for programs and a title for people, and says which error it fits:
+The seven errors tell the system what to do. To say what happened in your business logic, inherit from one of them:
 
 ```csharp
-public static class OrderCodes
-{
-    public static readonly ErrorCode<Conflict> AlreadyShipped =
-        new("orders.already_shipped", "The order has already shipped");
+public sealed record AlreadyShipped(int OrderId) : Conflict($"Order {OrderId} has already shipped.");
 
-    public static readonly ErrorCode<Invalid> QuantityTooLow =
-        new("orders.quantity_too_low", "The quantity is too low");
-
-    public static readonly ErrorCode<NotFound> NoSuchOrder =
-        new("orders.no_such_order", "The order doesn't exist");
-}
-
-return new Conflict($"Order {id} can't be changed.")
-    .WithDetail("It has already shipped.", OrderCodes.AlreadyShipped);
+return new AlreadyShipped(id);
 ```
 
-The compiler rejects `OrderCodes.QuantityTooLow` there, because it only fits an `Invalid`. An `ErrorCode<Error>` fits any error. The few codes that fit several need a record that implements `IErrorCode<T>` for each one.
-
-On an error without details, the code goes on the error itself:
+Anything that handles a `Conflict` handles this too, and it is still a 409. A caller that cares can handle it on its own:
 
 ```csharp
-return new NotFound($"Order {id} doesn't exist.").WithCode(OrderCodes.NoSuchOrder);
-```
-
-A caller that cares can check for a code, and everyone else still handles a `Conflict`:
-
-```csharp
-Conflict conflict when conflict.HasCode(OrderCodes.AlreadyShipped) => "Too late to change",
+AlreadyShipped shipped => $"Order {shipped.OrderId} is on its way",
 Conflict => "Not right now",
 ```
 
-The compiler doesn't check that codes are handled. If a caller must handle something, make it a case in [your own union](#when-only-some-errors-are-possible).
+Every error has a `Code`, which is the name of its type. It is in the response, and in the logs if you log the error. Override it if the code has to stay the same when the type is renamed:
+
+```csharp
+public override string Code => "orders.already_shipped";
+```
+
+The compiler doesn't say when a `switch` on a `Result<T>` handles `Conflict` and not `AlreadyShipped`. If a caller must handle it, list it in [your own union](#when-only-some-errors-are-possible). You can't inherit from `Error` itself, so there are never more than seven kinds.
 
 ## Using a result
 
@@ -120,7 +107,7 @@ return Get(id).Map(order => order.Quantity);
 Declare a union of exactly those. The error records work in any union.
 
 ```csharp
-public union CancelOrderResult(Order, NotFound, Conflict);
+public union CancelOrderResult(Order, NotFound, AlreadyShipped);
 ```
 
 ## Warnings and exceptions
@@ -161,7 +148,7 @@ public Result<Order> Place(PlaceOrder command) => validator.Check(command).Bind(
 
 Use `CheckAsync` for validators with async rules. Only failures with a severity of `Error` count, so a rule marked as a warning doesn't fail the check. Call the validator yourself if you need those.
 
-The codes are FluentValidation's own, such as `NotEmptyValidator`. If a client relies on one, set it with `WithErrorCode`, which also takes a code from your catalogue if it fits an `Invalid`. That uses the rule's custom state.
+The codes are FluentValidation's own, such as `NotEmptyValidator`. If a client relies on one, set it with `WithErrorCode`.
 
 ## ASP.NET Core
 
@@ -184,29 +171,40 @@ These only change the response for success. An error is always sent as problem d
 
 `error.ToProblem()` converts a single error, for endpoints that switch on their own union. Messages, details and codes are returned to the caller, so don't put internal information in them.
 
-An error with details lists them in `errors`:
-
 ```json
 {
   "title": "Conflict",
   "status": 409,
-  "detail": "We can't place this order.",
+  "detail": "Order 2 has already shipped.",
+  "code": "AlreadyShipped"
+}
+```
+
+Other properties of your own errors, such as `OrderId`, aren't sent. If the error has details, they are in `errors`:
+
+```json
+{
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "The order isn't valid.",
+  "code": "Invalid",
   "errors": [
-    { "field": "quantity", "message": "Only 3 left.", "code": "orders.out_of_stock", "title": "Out of stock" },
-    { "field": "postcode", "message": "We don't deliver there." }
+    { "field": "quantity", "message": "Order at least one.", "code": "quantity.min" },
+    { "field": "postcode", "message": "Enter a postcode." }
   ]
 }
 ```
 
-Any other error has its code at the top, and uses the code's title:
+An endpoint can decide that an error isn't one for its caller. Shipping an order twice leaves them with what they asked for, so this returns a 200:
 
-```json
-{
-  "title": "The order doesn't exist",
-  "status": 404,
-  "detail": "Order 9 doesn't exist.",
-  "code": "orders.no_such_order"
-}
+```csharp
+app.MapPost("/orders/{id:int}/shipment", IResult (int id, OrderService orders) =>
+    orders.Ship(id) switch
+    {
+        Success => TypedResults.Ok(new { OrderId = id }),
+        AlreadyShipped shipped => TypedResults.Ok(new { shipped.OrderId }),
+        Error error => error.ToProblem(),
+    });
 ```
 
 Field names are converted to camel case to match the JSON, so `Lines[0].Sku` becomes `lines[0].sku`.
@@ -227,7 +225,7 @@ The compiler checks `switch` expressions. The package comes with analysers for s
 | ARC002 | Warning | A `switch` statement that misses a case |
 | ARC003 | Suggestion | Reading `.Value`, which is untyped and may be an error |
 | ARC004 | Warning | An endpoint or controller action that returns a result without `ToHttp()`, so an error would be sent as a 200 |
-| ARC005 | Warning | A `WithDetail` or `WithCode` whose copy is dropped, so it does nothing |
+| ARC005 | Warning | A `WithDetail` whose copy is dropped, so it does nothing |
 
 They cover `Result`, `Result<T>`, tasks that return one, and your own unions if one of the cases is an `Error`. Change a severity in `.editorconfig`, such as `dotnet_diagnostic.ARC001.severity = error`.
 

@@ -2,10 +2,10 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Arcwire.Results.AspNetCore;
 
-/// <summary>Problem details with a code, or with a list of everything that went wrong.</summary>
+/// <summary>Problem details with the code of the error, and its details if it has any.</summary>
 public sealed class ErrorResponse : ProblemDetails
 {
-    /// <summary>The code of an error that doesn't have details. Left out if there isn't one.</summary>
+    /// <summary>The code of the error, which is the name of its type unless it was overridden.</summary>
     public string? Code { get; init; }
 
     /// <summary>The details of an <see cref="Invalid"/> or a <see cref="Conflict"/>. Left out if there aren't any.</summary>

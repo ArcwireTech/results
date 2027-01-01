@@ -1,27 +1,15 @@
 namespace Arcwire.Results;
 
 /// <summary>
-/// An expected failure. The set is closed, so a switch that handles every error in this library is exhaustive.
+/// An expected failure. Only this library can inherit from it directly, so a switch that handles its seven
+/// errors is exhaustive. To be more specific, inherit from one of those seven.
 /// </summary>
 /// <param name="Message">What went wrong, written for the caller.</param>
 public closed record Error(string Message)
 {
     /// <summary>
-    /// Whether the error, or any of its details, has this code. Codes are compared by <see cref="IErrorCode.Value"/>.
+    /// Identifies the error in logs and responses. It is the name of the type, so override it if the code has
+    /// to stay the same when the type is renamed.
     /// </summary>
-    public bool HasCode(IErrorCode code)
-    {
-        IEnumerable<IErrorCode?> codes = this switch
-        {
-            Invalid error => error.Details.Select(detail => detail.Code),
-            Conflict error => error.Details.Select(detail => detail.Code),
-            NotFound error => [error.Code],
-            Forbidden error => [error.Code],
-            Failure error => [error.Code],
-            RateLimited error => [error.Code],
-            Unavailable error => [error.Code],
-        };
-
-        return codes.Any(other => other?.Value == code.Value);
-    }
+    public virtual string Code => GetType().Name;
 }

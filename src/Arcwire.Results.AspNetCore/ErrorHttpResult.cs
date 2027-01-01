@@ -23,28 +23,23 @@ public sealed class ErrorHttpResult : IResult, IEndpointMetadataProvider, IStatu
 
     internal ErrorHttpResult(Error error)
     {
-        (StatusCode, var code, var details, RetryAfter) = error switch
+        (StatusCode, var details, RetryAfter) = error switch
         {
-            Invalid e => (StatusCodes.Status400BadRequest, (IErrorCode?)null, e.Details, (TimeSpan?)null),
-            Conflict e => (StatusCodes.Status409Conflict, null, e.Details, null),
-            Forbidden e => (StatusCodes.Status403Forbidden, e.Code, [], null),
-            NotFound e => (StatusCodes.Status404NotFound, e.Code, [], null),
-            Failure e => (StatusCodes.Status422UnprocessableEntity, e.Code, [], null),
-            RateLimited e => (StatusCodes.Status429TooManyRequests, e.Code, [], e.RetryAfter),
-            Unavailable e => (StatusCodes.Status503ServiceUnavailable, e.Code, [], e.RetryAfter),
+            Invalid e => (StatusCodes.Status400BadRequest, e.Details, (TimeSpan?)null),
+            Conflict e => (StatusCodes.Status409Conflict, e.Details, null),
+            Forbidden => (StatusCodes.Status403Forbidden, [], null),
+            NotFound => (StatusCodes.Status404NotFound, [], null),
+            Failure => (StatusCodes.Status422UnprocessableEntity, [], null),
+            RateLimited e => (StatusCodes.Status429TooManyRequests, [], e.RetryAfter),
+            Unavailable e => (StatusCodes.Status503ServiceUnavailable, [], e.RetryAfter),
         };
 
         Value = new ErrorResponse
         {
             Status = StatusCode,
-            Title = code?.Title,
             Detail = error.Message,
-            Code = code?.Value,
-            Errors =
-            [
-                .. details.Select(detail => new ErrorResponseItem(
-                    FieldName.ToJson(detail.Field), detail.Message, detail.Code?.Value, detail.Code?.Title)),
-            ],
+            Code = error.Code,
+            Errors = [.. details.Select(detail => new ErrorResponseItem(FieldName.ToJson(detail.Field), detail.Message, detail.Code))],
         };
     }
 
@@ -71,12 +66,12 @@ public sealed class ErrorHttpResult : IResult, IEndpointMetadataProvider, IStatu
 
         // These go out as extensions because a controller's problem details writer copies the
         // standard properties and the extensions, and would drop a property of a derived type.
-        var problem = new ProblemDetails { Status = Value.Status, Title = Value.Title, Detail = Value.Detail };
-
-        if (Value.Code is not null)
+        var problem = new ProblemDetails
         {
-            problem.Extensions["code"] = Value.Code;
-        }
+            Status = Value.Status,
+            Detail = Value.Detail,
+            Extensions = { ["code"] = Value.Code },
+        };
 
         if (Value.Errors.Count > 0)
         {

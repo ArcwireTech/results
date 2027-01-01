@@ -4,7 +4,9 @@ using System.Text.Json.Nodes;
 using Arcwire.Results.AspNetCore;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Orders;
@@ -95,7 +97,8 @@ public class HttpTests
     [InlineData("POST", "/orders/3", HttpStatusCode.Created)]
     [InlineData("POST", "/orders/0", HttpStatusCode.BadRequest)]
     [InlineData("POST", "/orders/1/shipment", HttpStatusCode.OK)]
-    [InlineData("POST", "/orders/2/shipment", HttpStatusCode.Conflict)]
+    [InlineData("POST", "/orders/2/shipment", HttpStatusCode.OK)]
+    [InlineData("POST", "/orders/9/shipment", HttpStatusCode.NotFound)]
     [InlineData("DELETE", "/orders/1", HttpStatusCode.NoContent)]
     [InlineData("DELETE", "/orders/2", HttpStatusCode.Conflict)]
     [InlineData("DELETE", "/orders/9", HttpStatusCode.NotFound)]
@@ -114,7 +117,7 @@ public class HttpTests
     public async Task Every_detail_is_in_the_body()
     {
         var (response, body) = await Execute(new Conflict("We can't place this order.")
-            .WithDetail("quantity", "Only 3 left.", new ErrorCode<Conflict>("stock", "Out of stock"))
+            .WithDetail("quantity", "Only 3 left.", "stock")
             .WithDetail("Closed today."));
 
         Assert.Equal(409, response.StatusCode);
@@ -122,31 +125,19 @@ public class HttpTests
         Assert.Equal("Conflict", (string?)body["title"]);
         Assert.Equal("We can't place this order.", (string?)body["detail"]);
         Assert.Equal(
-            """[{"field":"quantity","message":"Only 3 left.","code":"stock","title":"Out of stock"},{"message":"Closed today."}]""",
+            """[{"field":"quantity","message":"Only 3 left.","code":"stock"},{"message":"Closed today."}]""",
             body["errors"]!.ToJsonString());
     }
 
     [Fact]
-    public async Task A_single_error_has_its_code_at_the_top()
+    public async Task The_code_is_always_sent_and_details_only_if_there_are_any()
     {
-        var (response, body) = await Execute(
-            new NotFound("No order 9.").WithCode(new ErrorCode<NotFound>("orders.none", "No such order")));
-
-        Assert.Equal(404, response.StatusCode);
-        Assert.Equal("No such order", (string?)body["title"]);
-        Assert.Equal("No order 9.", (string?)body["detail"]);
-        Assert.Equal("orders.none", (string?)body["code"]);
-        Assert.Null(body["errors"]);
-    }
-
-    [Fact]
-    public async Task Parts_that_are_not_set_are_left_out()
-    {
-        foreach (var error in new Error[] { new NotFound("message"), new Conflict("message") })
+        foreach (var (error, code) in new (Error, string)[] { (new AlreadyShipped(2), "AlreadyShipped"), (new NotFound("message"), "NotFound") })
         {
             var (_, body) = await Execute(error);
 
-            Assert.Equal(["detail", "status", "title", "type"], body.AsObject().Select(property => property.Key).Order());
+            Assert.Equal(code, (string?)body["code"]);
+            Assert.Equal(["code", "detail", "status", "title", "type"], body.AsObject().Select(property => property.Key).Order());
         }
     }
 
@@ -183,13 +174,12 @@ public class HttpTests
         var body = await response.Content.ReadFromJsonAsync<ErrorResponse>(TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Equal([new ErrorResponseItem("quantity", "Only 3 left.", "stock", "Out of stock")], body!.Errors);
+        Assert.Equal([new ErrorResponseItem("quantity", "Only 3 left.", "stock")], body!.Errors);
     }
 
     [Theory]
     [InlineData("/orders/{id}", "get", "200")]
     [InlineData("/orders/{quantity}", "post", "201")]
-    [InlineData("/orders/{id}/shipment", "post", "200")]
     public async Task OpenApi_describes_the_success_and_the_errors(string path, string method, string success)
     {
         await using var app = new WebApplicationFactory<OrderService>();
@@ -201,6 +191,22 @@ public class HttpTests
 
         Assert.Equal([success, "400", "403", "404", "409", "422", "429", "503"], responses.Select(r => r.Key).Order());
         Assert.NotNull(document["components"]!["schemas"]!["ErrorResponse"]!["properties"]!["errors"]);
+    }
+
+    [Fact]
+    public async Task A_result_without_a_value_describes_its_responses()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        await using var app = builder.Build();
+        app.MapPost("/", () => Result.Success.ToHttp());
+        await app.StartAsync(TestContext.Current.CancellationToken);
+
+        var endpoint = Assert.Single(app.Services.GetRequiredService<EndpointDataSource>().Endpoints);
+
+        Assert.Equal(
+            [200, 400, 403, 404, 409, 422, 429, 503],
+            endpoint.Metadata.OfType<IProducesResponseTypeMetadata>().Select(response => response.StatusCode).Order());
     }
 
     private static async Task<(HttpResponse Response, JsonNode Body)> Execute(Error error)

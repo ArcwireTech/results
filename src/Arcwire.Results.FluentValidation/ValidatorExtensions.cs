@@ -24,13 +24,9 @@ public static class ValidatorExtensions
         {
             // A rule on the whole object has an empty property name.
             var field = string.IsNullOrEmpty(failure.PropertyName) ? null : failure.PropertyName;
-            invalid = invalid.WithDetail(field, failure.ErrorMessage, Code(failure));
+            invalid = invalid.WithDetail(field, failure.ErrorMessage, failure.ErrorCode);
         }
 
         return invalid.Details.Count == 0 ? input : invalid;
     }
-
-    private static IErrorCode<Invalid>? Code(ValidationFailure failure) =>
-        failure.CustomState as IErrorCode<Invalid>
-        ?? (string.IsNullOrEmpty(failure.ErrorCode) ? null : new ErrorCode<Invalid>(failure.ErrorCode));
 }

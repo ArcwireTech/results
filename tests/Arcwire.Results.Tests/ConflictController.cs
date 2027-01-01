@@ -12,7 +12,7 @@ public sealed class ConflictController : ControllerBase
     public IResult Get()
     {
         Result<int> result = new Conflict("We can't place this order.")
-            .WithDetail("quantity", "Only 3 left.", new ErrorCode<Conflict>("stock", "Out of stock"));
+            .WithDetail("quantity", "Only 3 left.", "stock");
         return result.ToHttp();
     }
 }
