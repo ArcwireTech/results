@@ -8,7 +8,7 @@ public record Conflict(string Message) : Error(Message)
     public override int EventId => 409;
 
     /// <summary>Every reason it isn't allowed. It can be empty.</summary>
-    public IReadOnlyList<ErrorDetail> Details { get; private init; } = ErrorDetailList.Empty;
+    public IReadOnlyList<ErrorDetail> Details { get; private init; } = new ErrorDetailList();
 
     /// <summary>Returns a copy of this error with another detail, which doesn't apply to a field.</summary>
     public Conflict WithDetail(string message) => WithDetail(null, message);
@@ -18,5 +18,5 @@ public record Conflict(string Message) : Error(Message)
     /// <param name="message">What went wrong, written for the caller.</param>
     /// <param name="code">A code for what went wrong, if there is one.</param>
     public Conflict WithDetail(string? field, string message, string? code = null) =>
-        this with { Details = ErrorDetailList.Append(Details, new ErrorDetail(field, message, code)) };
+        this with { Details = new ErrorDetailList([.. Details, new ErrorDetail(field, message, code)]) };
 }

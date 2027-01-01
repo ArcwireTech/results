@@ -188,7 +188,7 @@ Success is always a 200, with the value if there is one. To send something else,
 
 ```csharp
 orders.Place(command).ToHttp().Created(order => $"/orders/{order.Id}")  // 201 with its URL
-orders.Queue(command).ToHttp().Accepted()                               // 202, not finished yet
+orders.Queue(command).ToHttp().Accepted(job => $"/jobs/{job.Id}")       // 202 with the URL to check on it
 orders.Update(command).ToHttp().NoContent()                             // 204, leaving the value out
 orders.Invoice(id).ToHttp().As(pdf => TypedResults.File(pdf))           // anything else
 ```
