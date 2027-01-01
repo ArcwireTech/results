@@ -69,6 +69,10 @@ internal sealed class ResultTypes
             : [];
     }
 
+    /// <summary>An error that is declared outside the library.</summary>
+    public bool IsOwnError(INamedTypeSymbol type) =>
+        IsError(type) && !Same(type, _error) && !_errors.Any(error => Same(error, type));
+
     public bool IsError(ITypeSymbol type) => Covers(_error, type);
 
     private static bool Covers(ITypeSymbol handled, ITypeSymbol type)

@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+
 namespace Arcwire.Results;
 
 /// <summary>
@@ -12,4 +14,13 @@ public closed record Error(string Message)
     /// to stay the same when the type is renamed.
     /// </summary>
     public virtual string Code => GetType().Name;
+
+    /// <summary>
+    /// A number that finds this error in the logs. It is never sent to the caller. Your own errors need one
+    /// each, from 1000 up, because the library uses the numbers below that.
+    /// </summary>
+    public abstract int EventId { get; }
+
+    /// <summary>How serious the error is when it is logged. It is never sent to the caller.</summary>
+    public virtual LogLevel Severity => LogLevel.Information;
 }

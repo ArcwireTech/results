@@ -4,6 +4,9 @@ namespace Arcwire.Results;
 /// <param name="Message">What can't be done, written for the caller.</param>
 public record Conflict(string Message) : Error(Message)
 {
+    /// <inheritdoc/>
+    public override int EventId => 409;
+
     /// <summary>Every reason it isn't allowed. It can be empty.</summary>
     public IReadOnlyList<ErrorDetail> Details { get; private init; } = ErrorDetailList.Empty;
 

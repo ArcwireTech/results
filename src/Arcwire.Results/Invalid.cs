@@ -4,6 +4,9 @@ namespace Arcwire.Results;
 /// <param name="Message">A summary, written for the caller. Say what is wrong in the details.</param>
 public record Invalid(string Message = "The request isn't valid.") : Error(Message)
 {
+    /// <inheritdoc/>
+    public override int EventId => 400;
+
     /// <summary>Everything that is wrong with the input. It can be empty.</summary>
     public IReadOnlyList<ErrorDetail> Details { get; private init; } = ErrorDetailList.Empty;
 

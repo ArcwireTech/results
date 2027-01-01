@@ -49,11 +49,28 @@ public class AnalyzerTests
     public Task Allows_a_complete_switch_statement(string code) => Expect(code);
 
     [Theory]
-    [InlineData("object? M(Result<int> r) => r.Value;", "ARC003")]
-    [InlineData("object? M(CancelOrderResult r) => r.Value;", "ARC003")]
-    [InlineData("object? M(Shape s) => s.Value;")]
-    [InlineData("bool M(Result<int> r) => r is NotFound && r.TryGet(out _, out _);")]
-    public Task Suggests_an_alternative_to_the_untyped_value(string code, params string[] expected) => Expect(code, expected);
+    [InlineData("record A() : Conflict(\"x\");", "ARC003")]
+    [InlineData("record A() : Conflict(\"x\") { public override int EventId => 2001; } record B() : A;", "ARC003")]
+    [InlineData("record A() : Conflict(\"x\") { public override int EventId => 409; }", "ARC003")]
+    [InlineData("record A() : Conflict(\"x\") { public override int EventId => DateTime.Now.Day; }", "ARC003")]
+    [InlineData("record A() : Conflict(\"x\") { public override int EventId => 2001; } record B() : NotFound(\"x\") { public override int EventId => 2001; }", "ARC003", "ARC003")]
+    [InlineData("const int Id = 2001; record A() : Conflict(\"x\") { public override int EventId => Id; } record B() : NotFound(\"x\") { public override int EventId { get; } = 2001; }", "ARC003", "ARC003")]
+    [InlineData("record A() : Conflict(\"x\") { public override int EventId => 2001; } record B() : NotFound(\"x\") { public override int EventId { get { return 2001; } } }", "ARC003", "ARC003")]
+    public Task Reports_an_error_without_an_event_id_of_its_own(string code, params string[] expected) => Expect(code, expected);
+
+    [Theory]
+    [InlineData("record A() : Conflict(\"x\") { public override int EventId => 2001; } record B() : NotFound(\"x\") { public override int EventId => 2002; }")]
+    [InlineData("abstract record A() : Conflict(\"x\"); record B() : A { public override int EventId => 2001; }")]
+    [InlineData("record Event(int EventId);")]
+    public Task Allows_errors_with_different_event_ids(string code) => Expect(code);
+
+    [Fact]
+    public async Task The_message_names_the_error_with_the_same_event_id()
+    {
+        var diagnostics = await Analyze("record A() : Conflict(\"x\") { public override int EventId => 2001; } record B() : NotFound(\"x\") { public override int EventId => 2001; }");
+
+        Assert.Contains("'A' has the same event ID as 'C.B'", diagnostics.Select(diagnostic => diagnostic.GetMessage()));
+    }
 
     [Theory]
     [InlineData("void M(WebApplication app, Func<Result<int>> f) { app.MapGet(\"/\", () => f()); }")]
@@ -98,7 +115,7 @@ public class AnalyzerTests
         Assert.DoesNotContain(compilation.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
 
         return await compilation
-            .WithAnalyzers([new IgnoredResultAnalyzer(), new IncompleteSwitchAnalyzer(), new UntypedValueAnalyzer(), new UnconvertedEndpointAnalyzer(), new DroppedErrorAnalyzer()])
+            .WithAnalyzers([new IgnoredResultAnalyzer(), new IncompleteSwitchAnalyzer(), new EventIdAnalyzer(), new UnconvertedEndpointAnalyzer(), new DroppedErrorAnalyzer()])
             .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
     }
 }

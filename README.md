@@ -53,7 +53,10 @@ public Result Delete(int id) =>
 The seven errors tell the system what to do. To say what happened in your business logic, inherit from one of them:
 
 ```csharp
-public sealed record AlreadyShipped(int OrderId) : Conflict($"Order {OrderId} has already shipped.");
+public sealed record AlreadyShipped(int OrderId) : Conflict($"Order {OrderId} has already shipped.")
+{
+    public override int EventId => 2001;
+}
 
 return new AlreadyShipped(id);
 ```
@@ -70,6 +73,24 @@ Every error has a `Code`, which is the name of its type. It is in the response, 
 ```csharp
 public override string Code => "orders.already_shipped";
 ```
+
+### Event IDs and severity
+
+Every error has an `EventId` and a `Severity` for your logs. Neither is sent to the caller.
+
+| Error | `EventId` | `Severity` |
+| --- | --- | --- |
+| `Invalid` | 400 | Information |
+| `Forbidden` | 403 | Information |
+| `NotFound` | 404 | Information |
+| `Conflict` | 409 | Information |
+| `Failure` | 422 | Warning |
+| `RateLimited` | 429 | Warning |
+| `Unavailable` | 503 | Error |
+
+Your own errors each need an ID of 1000 or more, and can override `Severity`. ARC003 reports an ID that is missing, or that another error in the same project uses. It can't see other projects, so give each service its own range.
+
+### Handling your own errors
 
 The compiler doesn't say when a `switch` on a `Result<T>` handles `Conflict` and not `AlreadyShipped`, because `Conflict` covers it. The caller then gets the normal handling for a conflict. You can't inherit from `Error` itself, so there are never more than seven kinds.
 
@@ -215,7 +236,7 @@ The compiler checks `switch` expressions. The package comes with analysers for s
 | --- | --- | --- |
 | ARC001 | Warning | A result that is ignored, so a failure would go unnoticed. Assign it to `_` if that is deliberate |
 | ARC002 | Warning | A `switch` statement that misses a case |
-| ARC003 | Suggestion | Reading `.Value`, which is untyped and may be an error |
+| ARC003 | Warning | An error of your own without an event ID, or with one that another error uses |
 | ARC004 | Warning | An endpoint or controller action that returns a result without `ToHttp()`, so an error would be sent as a 200 |
 | ARC005 | Warning | A `WithDetail` whose copy is dropped, so it does nothing |
 

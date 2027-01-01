@@ -1,12 +1,21 @@
+using Microsoft.Extensions.Logging;
+
 namespace Arcwire.Results.Tests;
 
 public class ErrorTests
 {
-    private sealed record AlreadyShipped(int OrderId) : Conflict($"Order {OrderId} has already shipped.");
+    private sealed record AlreadyShipped(int OrderId) : Conflict($"Order {OrderId} has already shipped.")
+    {
+        public override int EventId => 2001;
+    }
 
     private sealed record OutOfStock() : Conflict("None left.")
     {
         public override string Code => "orders.out_of_stock";
+
+        public override int EventId => 2002;
+
+        public override LogLevel Severity => LogLevel.Critical;
     }
 
     private union CancelResult(Success, NotFound, AlreadyShipped);
@@ -17,6 +26,23 @@ public class ErrorTests
         Assert.Equal("NotFound", new NotFound("message").Code);
         Assert.Equal("AlreadyShipped", new AlreadyShipped(2).Code);
         Assert.Equal("orders.out_of_stock", new OutOfStock().Code);
+    }
+
+    [Fact]
+    public void Every_error_has_an_event_id_and_a_severity()
+    {
+        Assert.Equal(
+            [
+                (400, LogLevel.Information), (403, LogLevel.Information), (404, LogLevel.Information), (409, LogLevel.Information),
+                (422, LogLevel.Warning), (429, LogLevel.Warning), (503, LogLevel.Error),
+                (2001, LogLevel.Information), (2002, LogLevel.Critical),
+            ],
+            new Error[]
+            {
+                new Invalid(), new Forbidden("message"), new NotFound("message"), new Conflict("message"),
+                new Failure("message"), new RateLimited("message"), new Unavailable("message"),
+                new AlreadyShipped(2), new OutOfStock(),
+            }.Select(error => (error.EventId, error.Severity)));
     }
 
     [Fact]
