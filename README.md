@@ -71,7 +71,7 @@ Every error has a `Code`, which is the name of its type. It is in the response, 
 public override string Code => "orders.already_shipped";
 ```
 
-The compiler doesn't say when a `switch` on a `Result<T>` handles `Conflict` and not `AlreadyShipped`. If a caller must handle it, list it in [your own union](#when-only-some-errors-are-possible). You can't inherit from `Error` itself, so there are never more than seven kinds.
+The compiler doesn't say when a `switch` on a `Result<T>` handles `Conflict` and not `AlreadyShipped`, because `Conflict` covers it. The caller then gets the normal handling for a conflict. You can't inherit from `Error` itself, so there are never more than seven kinds.
 
 ## Using a result
 
@@ -101,14 +101,6 @@ return Get(id).Map(order => order.Quantity);
 ```
 
 `Map` changes the value and `Bind` runs another step that can fail. `MapAsync` and `BindAsync` do the same for async steps.
-
-## When only some errors are possible
-
-Declare a union of exactly those. The error records work in any union.
-
-```csharp
-public union CancelOrderResult(Order, NotFound, AlreadyShipped);
-```
 
 ## Warnings and exceptions
 
@@ -169,7 +161,7 @@ orders.Invoice(id).ToHttp().As(pdf => TypedResults.File(pdf))           // anyth
 
 These only change the response for success. An error is always sent as problem details.
 
-`error.ToProblem()` converts a single error, for endpoints that switch on their own union. Messages, details and codes are returned to the caller, so don't put internal information in them.
+`error.ToProblem()` converts a single error, for endpoints that `switch` on a result. Messages, details and codes are returned to the caller, so don't put internal information in them.
 
 ```json
 {

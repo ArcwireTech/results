@@ -59,7 +59,7 @@ public sealed class OrderService
             : _orders[id] = order with { Quantity = quantity };
     }
 
-    public CancelOrderResult Cancel(int id)
+    public Result<Order> Cancel(int id)
     {
         if (!_orders.TryGetValue(id, out var order))
         {

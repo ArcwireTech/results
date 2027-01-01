@@ -28,12 +28,7 @@ app.MapPost("/orders/{id:int}/shipment", IResult (int id, OrderService orders) =
         Error error => error.ToProblem(),
     });
 
-app.MapDelete("/orders/{id:int}", IResult (int id, OrderService orders) =>
-    orders.Cancel(id) switch
-    {
-        Order => TypedResults.NoContent(),
-        NotFound notFound => notFound.ToProblem(),
-        AlreadyShipped shipped => shipped.ToProblem(),
-    });
+app.MapDelete("/orders/{id:int}", (int id, OrderService orders) =>
+    orders.Cancel(id).ToHttp().NoContent());
 
 app.Run();
