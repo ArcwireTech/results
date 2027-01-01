@@ -8,7 +8,7 @@ public record Invalid(string Message = "The request isn't valid.") : Error(Messa
     public override int EventId => 400;
 
     /// <summary>Everything that is wrong with the input. It can be empty.</summary>
-    public IReadOnlyList<ErrorDetail> Details { get; private init; } = ErrorDetailList.Empty;
+    public IReadOnlyList<ErrorDetail> Details { get; private init; } = new ErrorDetailList();
 
     /// <summary>Returns a copy of this error with another detail, which doesn't apply to a field.</summary>
     public Invalid WithDetail(string message) => WithDetail(null, message);
@@ -18,5 +18,5 @@ public record Invalid(string Message = "The request isn't valid.") : Error(Messa
     /// <param name="message">What went wrong, written for the caller.</param>
     /// <param name="code">A code for what went wrong, if there is one.</param>
     public Invalid WithDetail(string? field, string message, string? code = null) =>
-        this with { Details = ErrorDetailList.Append(Details, new ErrorDetail(field, message, code)) };
+        this with { Details = new ErrorDetailList([.. Details, new ErrorDetail(field, message, code)]) };
 }
