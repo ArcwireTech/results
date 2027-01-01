@@ -32,5 +32,5 @@ public static class ValidatorExtensions
     private static ErrorDetail ToDetail(ValidationFailure failure) => new(
         string.IsNullOrEmpty(failure.PropertyName) ? null : failure.PropertyName,
         failure.ErrorMessage,
-        failure.ErrorCode);
+        failure.CustomState as ErrorCode ?? (string.IsNullOrEmpty(failure.ErrorCode) ? null : new ErrorCode(failure.ErrorCode)));
 }

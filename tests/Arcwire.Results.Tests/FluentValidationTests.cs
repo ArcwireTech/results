@@ -38,7 +38,28 @@ public class FluentValidationTests
         var invalid = Assert.IsType<Invalid>(_validator.Check(new PlaceOrder(0, "")).Value);
 
         Assert.Equal(["Quantity", "Postcode"], invalid.Details.Select(detail => detail.Field));
-        Assert.Equal("quantity.min", invalid.Details[0].Code);
+        Assert.Equal("quantity.min", invalid.Details[0].Code!.Value);
+    }
+
+    [Fact]
+    public void A_rule_can_use_a_code_from_a_catalogue()
+    {
+        var code = new ErrorCode("quantity.min", "Too few");
+        var validator = new InlineValidator<PlaceOrder>();
+        validator.RuleFor(order => order.Quantity).GreaterThan(0).WithErrorCode(code).WithMessage("Order more.");
+
+        var invalid = Assert.IsType<Invalid>(validator.Check(new PlaceOrder(0, "")).Value);
+        Assert.Equal(new ErrorDetail("Quantity", "Order more.", code), Assert.Single(invalid.Details));
+    }
+
+    [Fact]
+    public void A_failure_added_without_a_code_has_none()
+    {
+        var validator = new InlineValidator<PlaceOrder>();
+        validator.RuleFor(order => order.Quantity).Custom((_, context) => context.AddFailure("No."));
+
+        var invalid = Assert.IsType<Invalid>(validator.Check(new PlaceOrder(0, "")).Value);
+        Assert.Null(Assert.Single(invalid.Details).Code);
     }
 
     [Fact]

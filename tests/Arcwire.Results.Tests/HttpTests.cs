@@ -113,14 +113,14 @@ public class HttpTests
     [Fact]
     public async Task Every_detail_is_in_the_body()
     {
-        var (response, body) = await Execute(new Conflict(new("quantity", "Only 3 left.", "stock"), "Closed today."));
+        var (response, body) = await Execute(new Conflict(new("quantity", "Only 3 left.", new("stock", "Out of stock")), "Closed today."));
 
         Assert.Equal(409, response.StatusCode);
         Assert.Equal("application/problem+json", response.ContentType);
         Assert.Equal("Conflict", (string?)body["title"]);
         Assert.Equal("Only 3 left. Closed today.", (string?)body["detail"]);
         Assert.Equal(
-            """[{"field":"quantity","message":"Only 3 left.","code":"stock"},{"message":"Closed today."}]""",
+            """[{"field":"quantity","message":"Only 3 left.","code":"stock","title":"Out of stock"},{"message":"Closed today."}]""",
             body["errors"]!.ToJsonString());
     }
 
@@ -157,7 +157,7 @@ public class HttpTests
         var body = await response.Content.ReadFromJsonAsync<ErrorProblemDetails>(TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Equal([new ErrorProblemItem("quantity", "Only 3 left.", "stock")], body!.Errors);
+        Assert.Equal([new ErrorProblemItem("quantity", "Only 3 left.", "stock", "Out of stock")], body!.Errors);
     }
 
     [Theory]

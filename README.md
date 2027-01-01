@@ -35,10 +35,32 @@ return new NotFound("Order 9 doesn't exist.");
 
 return new Invalid(
     new ErrorDetail("quantity", "Order at least one."),
-    new ErrorDetail("postcode", "Enter a postcode.", "postcode.required"));
+    new ErrorDetail("postcode", "Enter a postcode."));
 ```
 
 With two strings, the field comes first. `Invalid` and `Conflict` throw if they are given no details.
+
+### Error codes
+
+The seven errors are fixed, so a `switch` can always handle them all. To be more specific, give a detail an `ErrorCode`, which has a value for programs and a title for people. Inherit from it to build a catalogue:
+
+```csharp
+public sealed record OrderErrorCode(string Name, string Title) : ErrorCode($"orders.{Name}", Title)
+{
+    public static readonly OrderErrorCode AlreadyShipped = new("already_shipped", "The order has already shipped");
+}
+
+return new Conflict(new ErrorDetail($"Order {id} has already shipped.", OrderErrorCode.AlreadyShipped));
+```
+
+A caller that cares can check for it, and everyone else still handles a `Conflict`:
+
+```csharp
+Conflict conflict when conflict.Details.Any(detail => detail.Code == OrderErrorCode.AlreadyShipped) => "Too late to change",
+Conflict => "Not right now",
+```
+
+The compiler doesn't check codes. If a caller must handle something, make it a case in [your own union](#when-only-some-errors-are-possible).
 
 For a method with nothing to return, use `Result`:
 
@@ -122,7 +144,7 @@ public Result<Order> Place(PlaceOrder command) => validator.Check(command).Bind(
 
 Use `CheckAsync` for validators with async rules. Only failures with a severity of `Error` count, so a rule marked as a warning doesn't fail the check. Call the validator yourself if you need those.
 
-The codes are FluentValidation's own, such as `NotEmptyValidator`. If a client relies on one, set it with `WithErrorCode`.
+The codes are FluentValidation's own, such as `NotEmptyValidator`. If a client relies on one, set it with `WithErrorCode`, which also takes an `ErrorCode` from your catalogue. That uses the rule's custom state.
 
 ## ASP.NET Core
 
@@ -153,7 +175,7 @@ Every error has the same body, with each detail in `errors`:
   "status": 409,
   "detail": "Only 3 left. We don't deliver there.",
   "errors": [
-    { "field": "quantity", "message": "Only 3 left.", "code": "stock" },
+    { "field": "quantity", "message": "Only 3 left.", "code": "orders.out_of_stock", "title": "Out of stock" },
     { "field": "postcode", "message": "We don't deliver there." }
   ]
 }

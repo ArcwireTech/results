@@ -7,7 +7,26 @@ public class ErrorTests
     {
         Assert.Equal(new ErrorDetail(null, "message", null), new ErrorDetail("message"));
         Assert.Equal(new ErrorDetail("field", "message", null), new ErrorDetail("field", "message"));
-        Assert.Equal("code", new ErrorDetail("field", "message", "code").Code);
+
+        var code = new ErrorCode("code", "Title");
+        Assert.Same(code, new ErrorDetail("field", "message", code).Code);
+        Assert.Equal(new ErrorDetail(null, "message", code), new ErrorDetail("message", code));
+    }
+
+    private sealed record StockCode(string Name) : ErrorCode($"stock.{Name}", "Stock")
+    {
+        public static readonly StockCode TooFew = new("too_few");
+        public static readonly StockCode Discontinued = new("discontinued");
+    }
+
+    [Fact]
+    public void A_code_from_a_catalogue_can_be_matched()
+    {
+        var error = new Conflict(new ErrorDetail("quantity", "Only 3 left.", StockCode.TooFew));
+
+        Assert.Equal("stock.too_few", error.Details[0].Code!.Value);
+        Assert.True(error.Details[0].Code == StockCode.TooFew);
+        Assert.False(error.Details[0].Code == StockCode.Discontinued);
     }
 
     [Fact]
