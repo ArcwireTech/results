@@ -22,7 +22,7 @@ public sealed class OrderService
     {
         if (quantity < 1)
         {
-            return new Invalid("quantity", "Order at least one.");
+            return new Invalid(new ErrorDetail("quantity", "Order at least one."));
         }
 
         if (!Get(id).TryGet(out var order, out var error))

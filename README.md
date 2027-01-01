@@ -17,15 +17,25 @@ public Result<Order> Get(int id) =>
     _orders.TryGetValue(id, out var order) ? order : new NotFound($"Order {id} doesn't exist.");
 ```
 
-| Error | Use it when | HTTP status |
+| Error | Use it when | Holds |
 | --- | --- | --- |
-| `Invalid` | The input failed validation | 400 |
-| `Unauthorized` | The caller hasn't been authenticated | 401 |
-| `Forbidden` | The caller isn't allowed to do this | 403 |
-| `NotFound` | It doesn't exist | 404 |
-| `Conflict` | The current state doesn't allow it | 409 |
-| `Failure` | It is expected, and nothing else fits | 422 |
-| `Unavailable` | A dependency is down, so try again later | 503 |
+| `NotFound` | It doesn't exist | One `ErrorDetail` |
+| `Forbidden` | The caller isn't allowed to do this | One `ErrorDetail` |
+| `Failure` | It is expected, and nothing else fits | One `ErrorDetail` |
+| `Invalid` | The input is wrong, whatever the current state is | One or more |
+| `Conflict` | The input is fine, but the current state doesn't allow it | One or more |
+
+An `ErrorDetail` has a message, and can have a field and a code. A plain string converts to one:
+
+```csharp
+return new NotFound("Order 9 doesn't exist.");
+
+return new Invalid(
+    new ErrorDetail("quantity", "Order at least one."),
+    new ErrorDetail("postcode", "Enter a postcode.", "postcode.required"));
+```
+
+With two strings, the field comes first. `Invalid` and `Conflict` throw if they are given no details.
 
 For a method with nothing to return, use `Result<Success>` and `return new Success();`.
 
@@ -60,9 +70,37 @@ Declare a union of exactly those. The error records work in any union.
 public union CancelOrderResult(Order, NotFound, Conflict);
 ```
 
+## Warnings and exceptions
+
+There is no success with warnings. If the business logic has something to say when it works, that is part of the value, so put it in `T`:
+
+```csharp
+public sealed record PlacedOrder(Order Order, bool LowStock);
+```
+
+Exceptions aren't caught. They are for things that shouldn't happen, so let them reach the application's exception handler. When a library throws for something you do expect, catch that exception, log it and return the matching error:
+
+```csharp
+catch (DbUpdateConcurrencyException ex)
+{
+    logger.LogWarning(ex, "Order {Id} changed during update", order.Id);
+    return new Conflict("Someone else has changed this order.");
+}
+```
+
+## FluentValidation
+
+`Arcwire.Results.FluentValidation` runs a validator and returns the input, or one `Invalid` with every failure:
+
+```csharp
+public Result<Order> Place(PlaceOrder command) => validator.Check(command).Bind(Save);
+```
+
+Use `CheckAsync` for validators with async rules. Only failures with a severity of `Error` count, so a rule marked as a warning doesn't fail the check. Call the validator yourself if you need those.
+
 ## ASP.NET Core
 
-`Arcwire.Results.AspNetCore` turns a result into a minimal API response, with errors as problem details:
+`Arcwire.Results.AspNetCore` turns a result into a minimal API response, with errors as problem details (`Invalid` is 400, `Forbidden` 403, `NotFound` 404, `Conflict` 409 and `Failure` 422):
 
 ```csharp
 app.MapGet("/orders/{id:int}", (int id, OrderService orders) => orders.Get(id).ToHttpResult());
@@ -78,6 +116,7 @@ app.MapGet("/orders/{id:int}", (int id, OrderService orders) => orders.Get(id).T
 - **Avoid `_` arms.** They accept any case, so the compiler can't tell you about a new one. Use `Error` to group the rest.
 - **`default(Result<T>)` is empty.** A union is a struct. The members here throw `InvalidOperationException` for an empty result, and a `switch` without a `null` arm throws `SwitchExpressionException`.
 - **Don't send a `Result<T>` as JSON.** The value and the error are both written as plain objects, so it can't be read back. Convert it to a response at the edge.
+- **`NotFound` and `Conflict` are also ASP.NET Core type names.** A file that imports `Microsoft.AspNetCore.Http.HttpResults` needs an alias for one of them.
 - **Value types are boxed**, because a union holds its contents as an `object`.
 
 ## Moving from Ardalis.Result
@@ -86,14 +125,20 @@ app.MapGet("/orders/{id:int}", (int id, OrderService orders) => orders.Get(id).T
 | --- | --- |
 | `Result<T>.Success(value)` | `value` |
 | `Result.Success()` | `new Success()` |
-| `Result<T>.NotFound("…")`, and the same for `Conflict`, `Unauthorized`, `Forbidden` and `Unavailable` | `new NotFound("…")` and so on |
-| `Result<T>.Invalid(new ValidationError(id, message))` | `new Invalid(field, message)` |
+| `Result<T>.NotFound("…")`, and the same for `Conflict` and `Forbidden` | `new NotFound("…")` and so on |
+| `Result<T>.Invalid(new ValidationError(id, message))` | `new Invalid(new ErrorDetail(id, message))` |
 | `Result<T>.Error("…")` | `new Failure("…")` |
 | `result.Status` and `result.IsSuccess` | `switch`, or `TryGet` |
 | `result.Value` | the value from the `switch` or `TryGet`. Don't use `.Value`, which is the untyped contents of the union |
 | `ToMinimalApiResult()` | `ToHttpResult()` |
 
-There is no equivalent of `CriticalError` (throw an exception), `Created` and `NoContent` (choose those in the endpoint), paged results, MVC filters or the FluentValidation package.
+There is no equivalent of:
+
+- **`CriticalError` and `Unavailable`:** throw an exception.
+- **`Unauthorized`:** authentication happens before the service is called.
+- **`Created` and `NoContent`:** choose those in the endpoint.
+- **Success messages and validation severity:** see [warnings](#warnings-and-exceptions).
+- **Correlation IDs, paged results and the MVC filters.**
 
 ## Building
 

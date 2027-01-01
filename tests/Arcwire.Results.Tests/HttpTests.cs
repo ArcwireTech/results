@@ -12,13 +12,11 @@ public class HttpTests
 {
     public static TheoryData<Error, int> StatusCodes => new()
     {
-        { new Invalid("field", "message"), 400 },
-        { new Unauthorized("message"), 401 },
+        { new Invalid("message"), 400 },
         { new Forbidden("message"), 403 },
         { new NotFound("message"), 404 },
         { new Conflict("message"), 409 },
         { new Failure("message"), 422 },
-        { new Unavailable("message"), 503 },
     };
 
     [Theory]

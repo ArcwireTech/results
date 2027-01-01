@@ -11,9 +11,7 @@ public class ResultTests
         NotFound => "not found",
         Invalid => "invalid",
         Conflict => "conflict",
-        Unauthorized => "unauthorized",
         Forbidden => "forbidden",
-        Unavailable => "unavailable",
         Failure => "failure",
     };
 

@@ -21,19 +21,17 @@ public static class HttpResultExtensions
         {
             Status = StatusCodes.Status400BadRequest,
         }),
-        Unauthorized => Problem(error, StatusCodes.Status401Unauthorized),
         Forbidden => Problem(error, StatusCodes.Status403Forbidden),
         NotFound => Problem(error, StatusCodes.Status404NotFound),
         Conflict => Problem(error, StatusCodes.Status409Conflict),
         Failure => Problem(error, StatusCodes.Status422UnprocessableEntity),
-        Unavailable => Problem(error, StatusCodes.Status503ServiceUnavailable),
     };
 
     private static ProblemHttpResult Problem(Error error, int statusCode) =>
         TypedResults.Problem(detail: error.Message, statusCode: statusCode);
 
     private static Dictionary<string, string[]> ByField(Invalid invalid) =>
-        invalid.Failures
-            .GroupBy(failure => failure.Field, failure => failure.Message)
+        invalid.Details
+            .GroupBy(detail => detail.Field ?? "", detail => detail.Message)
             .ToDictionary(field => field.Key, field => field.ToArray());
 }
