@@ -1,4 +1,4 @@
 namespace Arcwire.Results;
 
-/// <summary>The value of a result that has nothing to return, as in <c>Result&lt;Success&gt;</c>.</summary>
+/// <summary>It worked, and there is nothing to return. It is a case of <see cref="Result"/>, and works in your own unions.</summary>
 public readonly record struct Success;

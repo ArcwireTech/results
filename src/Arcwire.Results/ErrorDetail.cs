@@ -1,14 +1,16 @@
 namespace Arcwire.Results;
 
-/// <summary>One thing that went wrong.</summary>
-/// <param name="Field">The field it applies to, if it applies to one.</param>
-/// <param name="Message">What went wrong, written for the caller.</param>
-/// <param name="Code">A stable code that callers can match on, if there is one.</param>
-public sealed record ErrorDetail(string? Field, string Message, string? Code = null)
+/// <summary>One of the things that went wrong. Add them with <c>WithDetail</c> on the error.</summary>
+public sealed record ErrorDetail
 {
-    /// <summary>Creates a detail that doesn't apply to a field.</summary>
-    public ErrorDetail(string message) : this(null, message) { }
+    internal ErrorDetail(string? field, string message, string? code) => (Field, Message, Code) = (field, message, code);
 
-    /// <summary>Lets a plain message be used wherever a detail is expected.</summary>
-    public static implicit operator ErrorDetail(string message) => new(message);
+    /// <summary>The field it applies to, if it applies to one.</summary>
+    public string? Field { get; }
+
+    /// <summary>What went wrong, written for the caller.</summary>
+    public string Message { get; }
+
+    /// <summary>A code for what went wrong, if there is one.</summary>
+    public string? Code { get; }
 }

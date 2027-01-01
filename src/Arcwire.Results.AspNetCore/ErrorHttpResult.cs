@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Arcwire.Results.AspNetCore;
 
 /// <summary>Writes an <see cref="Error"/> as a problem details response.</summary>
-public sealed class ErrorHttpResult : IResult, IEndpointMetadataProvider, IStatusCodeHttpResult, IValueHttpResult<ErrorProblemDetails>
+public sealed class ErrorHttpResult : IResult, IEndpointMetadataProvider, IStatusCodeHttpResult, IValueHttpResult<ErrorResponse>
 {
     private static readonly int[] StatusCodesUsed =
     [
@@ -23,24 +23,23 @@ public sealed class ErrorHttpResult : IResult, IEndpointMetadataProvider, IStatu
 
     internal ErrorHttpResult(Error error)
     {
-        var (statusCode, details, retryAfter) = error switch
+        (StatusCode, var details, RetryAfter) = error switch
         {
             Invalid e => (StatusCodes.Status400BadRequest, e.Details, (TimeSpan?)null),
-            Forbidden e => (StatusCodes.Status403Forbidden, [e.Detail], null),
-            NotFound e => (StatusCodes.Status404NotFound, [e.Detail], null),
             Conflict e => (StatusCodes.Status409Conflict, e.Details, null),
-            Failure e => (StatusCodes.Status422UnprocessableEntity, [e.Detail], null),
-            RateLimited e => (StatusCodes.Status429TooManyRequests, [e.Detail], e.RetryAfter),
-            Unavailable e => (StatusCodes.Status503ServiceUnavailable, [e.Detail], e.RetryAfter),
+            Forbidden => (StatusCodes.Status403Forbidden, [], null),
+            NotFound => (StatusCodes.Status404NotFound, [], null),
+            Failure => (StatusCodes.Status422UnprocessableEntity, [], null),
+            RateLimited e => (StatusCodes.Status429TooManyRequests, [], e.RetryAfter),
+            Unavailable e => (StatusCodes.Status503ServiceUnavailable, [], e.RetryAfter),
         };
 
-        StatusCode = statusCode;
-        RetryAfter = retryAfter;
-        Value = new ErrorProblemDetails
+        Value = new ErrorResponse
         {
-            Status = statusCode,
+            Status = StatusCode,
             Detail = error.Message,
-            Errors = [.. details.Select(detail => new ErrorProblemItem(FieldName.ToJson(detail.Field), detail.Message, detail.Code))],
+            Code = error.Code,
+            Errors = [.. details.Select(detail => new ErrorResponseItem(FieldName.ToJson(detail.Field), detail.Message, detail.Code))],
         };
     }
 
@@ -51,7 +50,7 @@ public sealed class ErrorHttpResult : IResult, IEndpointMetadataProvider, IStatu
     public TimeSpan? RetryAfter { get; }
 
     /// <summary>The body of the response.</summary>
-    public ErrorProblemDetails Value { get; }
+    public ErrorResponse Value { get; }
 
     int? IStatusCodeHttpResult.StatusCode => StatusCode;
 
@@ -65,14 +64,19 @@ public sealed class ErrorHttpResult : IResult, IEndpointMetadataProvider, IStatu
             httpContext.Response.Headers.RetryAfter = seconds.ToString("F0", CultureInfo.InvariantCulture);
         }
 
-        // The list goes out as an extension because a controller's problem details writer copies the
+        // These go out as extensions because a controller's problem details writer copies the
         // standard properties and the extensions, and would drop a property of a derived type.
         var problem = new ProblemDetails
         {
             Status = Value.Status,
             Detail = Value.Detail,
-            Extensions = { ["errors"] = Value.Errors },
+            Extensions = { ["code"] = Value.Code },
         };
+
+        if (Value.Errors.Count > 0)
+        {
+            problem.Extensions["errors"] = Value.Errors;
+        }
 
         return TypedResults.Problem(problem).ExecuteAsync(httpContext);
     }
@@ -82,7 +86,7 @@ public sealed class ErrorHttpResult : IResult, IEndpointMetadataProvider, IStatu
         foreach (var statusCode in StatusCodesUsed)
         {
             builder.Metadata.Add(new ProducesResponseTypeMetadata(
-                statusCode, typeof(ErrorProblemDetails), ["application/problem+json"]));
+                statusCode, typeof(ErrorResponse), ["application/problem+json"]));
         }
     }
 }

@@ -57,6 +57,34 @@ public class ResultTests
     }
 
     [Fact]
+    public async Task A_result_without_a_value_holds_success_or_an_error()
+    {
+        Result failed = Missing;
+
+        Assert.False(Result.Success.TryGetError(out var noError));
+        Assert.Null(noError);
+        Assert.True(failed.TryGetError(out var error));
+        Assert.Same(Missing, error);
+        Assert.Throws<InvalidOperationException>(() => default(Result).TryGetError(out _));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => default(Result).BindAsync(() => Task.FromResult(Result.Success)));
+    }
+
+    [Fact]
+    public async Task Steps_with_and_without_a_value_chain_together()
+    {
+        static Result Save(int value) => value > 0 ? Result.Success : Missing;
+        static Result<int> Count() => 7;
+        static Task<Result> SaveAsync(int value) => Task.FromResult(Save(value));
+        static Task<Result> AgainAsync() => Task.FromResult(Result.Success);
+        static Task<Result<int>> CountAsync() => Task.FromResult(Count());
+
+        Assert.Equal("value 7", Describe(((Result<int>)1).Bind(Save).Bind(() => Result.Success).Bind(Count)));
+        Assert.Equal("not found", Describe(((Result<int>)0).Bind(Save).Bind(() => Result.Success).Bind(Count)));
+        Assert.Equal("value 7", Describe(await CountAsync().BindAsync(SaveAsync).BindAsync(AgainAsync).BindAsync(CountAsync)));
+        Assert.Equal("not found", Describe(await SaveAsync(0).BindAsync(AgainAsync).BindAsync(CountAsync)));
+    }
+
+    [Fact]
     public void TryGet_returns_one_side()
     {
         Assert.True(((Result<int>)42).TryGet(out var value, out var noError));

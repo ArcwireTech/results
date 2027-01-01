@@ -5,16 +5,16 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace Arcwire.Results.Analyzers;
 
-/// <summary>Suggests an alternative to <c>result.Value</c>, which is an untyped object that may be an error.</summary>
+/// <summary>Reports a call such as <c>error.WithDetail(…)</c> that does nothing, because its copy is dropped.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class UntypedValueAnalyzer : DiagnosticAnalyzer
+public sealed class DroppedErrorAnalyzer : DiagnosticAnalyzer
 {
     private static readonly DiagnosticDescriptor Rule = new(
-        "ARC003",
-        "The untyped value of a result is read",
-        "'Value' is an untyped object that may be an error. Use a switch or 'TryGet' instead.",
+        "ARC005",
+        "A changed error is dropped",
+        "'{0}' returns a copy and doesn't change the error, so this does nothing. Use the error it returns.",
         "Usage",
-        DiagnosticSeverity.Info,
+        DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
 
     /// <inheritdoc/>
@@ -35,14 +35,14 @@ public sealed class UntypedValueAnalyzer : DiagnosticAnalyzer
             start.RegisterOperationAction(
                 operation =>
                 {
-                    var reference = (IPropertyReferenceOperation)operation.Operation;
-
-                    if (!reference.IsImplicit && reference.Property.Name == "Value" && types.IsResult(reference.Property.ContainingType))
+                    if (((IExpressionStatementOperation)operation.Operation).Operation is IInvocationOperation call
+                        && types.IsError(call.TargetMethod.ContainingType)
+                        && types.IsError(call.TargetMethod.ReturnType))
                     {
-                        operation.ReportDiagnostic(Diagnostic.Create(Rule, reference.Syntax.GetLocation()));
+                        operation.ReportDiagnostic(Diagnostic.Create(Rule, call.Syntax.GetLocation(), call.TargetMethod.Name));
                     }
                 },
-                OperationKind.PropertyReference);
+                OperationKind.ExpressionStatement);
         });
     }
 }

@@ -14,4 +14,18 @@ public static class ResultTaskExtensions
         where T : notnull
         where TOut : notnull =>
         await (await task.ConfigureAwait(false)).BindAsync(next).ConfigureAwait(false);
+
+    /// <inheritdoc cref="Result{T}.Bind{TOut}"/>
+    public static async Task<Result> BindAsync<T>(this Task<Result<T>> task, Func<T, Task<Result>> next)
+        where T : notnull =>
+        await (await task.ConfigureAwait(false)).BindAsync(next).ConfigureAwait(false);
+
+    /// <inheritdoc cref="Result.Bind(Func{Result})"/>
+    public static async Task<Result> BindAsync(this Task<Result> task, Func<Task<Result>> next) =>
+        await (await task.ConfigureAwait(false)).BindAsync(next).ConfigureAwait(false);
+
+    /// <inheritdoc cref="Result.Bind(Func{Result})"/>
+    public static async Task<Result<TOut>> BindAsync<TOut>(this Task<Result> task, Func<Task<Result<TOut>>> next)
+        where TOut : notnull =>
+        await (await task.ConfigureAwait(false)).BindAsync(next).ConfigureAwait(false);
 }

@@ -11,7 +11,8 @@ public sealed class ConflictController : ControllerBase
     [HttpGet]
     public IResult Get()
     {
-        Result<int> result = new Conflict(new ErrorDetail("quantity", "Only 3 left.", "stock"));
-        return result.ToHttpResult();
+        Result<int> result = new Conflict("We can't place this order.")
+            .WithDetail("quantity", "Only 3 left.", "stock");
+        return result.ToHttp();
     }
 }

@@ -4,9 +4,10 @@ A small result type for .NET, built on [C# unions](https://learn.microsoft.com/d
 
 ```csharp
 public union Result<T>(T, Error) where T : notnull;
+public union Result(Success, Error);
 ```
 
-A result is either a value or an error. `Error` is a [closed](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/closed) record, so the compiler knows every error there is and checks that a `switch` handles them all.
+A result is either a value or an error, and `Result` is for when there is no value to return. `Error` is a [closed](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/closed) record, so the compiler knows every error there is and checks that a `switch` handles them all.
 
 ## Returning a result
 
@@ -17,29 +18,81 @@ public Result<Order> Get(int id) =>
     _orders.TryGetValue(id, out var order) ? order : new NotFound($"Order {id} doesn't exist.");
 ```
 
-| Error | Use it when | Holds |
+| Error | Use it when | Can also have |
 | --- | --- | --- |
-| `NotFound` | It doesn't exist | One `ErrorDetail` |
-| `Forbidden` | The caller isn't allowed to do this | One `ErrorDetail` |
-| `Failure` | It is expected, and nothing else fits | One `ErrorDetail` |
-| `RateLimited` | The caller has reached a limit | One `ErrorDetail`, and a `RetryAfter` if known |
-| `Unavailable` | A dependency failed, or its circuit breaker is open | One `ErrorDetail`, and a `RetryAfter` if known |
-| `Invalid` | The input is wrong, whatever the current state is | One or more |
-| `Conflict` | The input is fine, but the current state doesn't allow it | One or more |
+| `NotFound` | It doesn't exist | |
+| `Forbidden` | The caller isn't allowed to do this | |
+| `Failure` | It is expected, and nothing else fits | |
+| `RateLimited` | The caller has reached a limit | A `RetryAfter` |
+| `Unavailable` | A dependency failed, or its circuit breaker is open | A `RetryAfter` |
+| `Invalid` | The input is wrong, whatever the current state is | Details |
+| `Conflict` | The input is fine, but the current state doesn't allow it | Details |
 
-An `ErrorDetail` has a message, and can have a field and a code. A plain string converts to one:
+Every error has a message. `Invalid` and `Conflict` can also say everything that is wrong, one detail at a time:
 
 ```csharp
 return new NotFound("Order 9 doesn't exist.");
 
-return new Invalid(
-    new ErrorDetail("quantity", "Order at least one."),
-    new ErrorDetail("postcode", "Enter a postcode.", "postcode.required"));
+return new Invalid("The order isn't valid.")
+    .WithDetail("quantity", "Order at least one.")
+    .WithDetail("postcode", "Enter a postcode.")
+    .WithDetail("We don't deliver on Sundays.");
 ```
 
-With two strings, the field comes first. `Invalid` and `Conflict` throw if they are given no details.
+With two strings, the field comes first. A third is a code for that detail. The message of an `Invalid` is optional. Errors don't change, so `WithDetail` returns a copy.
 
-For a method with nothing to return, use `Result<Success>` and `return new Success();`.
+For a method with nothing to return, use `Result`:
+
+```csharp
+public Result Delete(int id) =>
+    _orders.Remove(id) ? Result.Success : new NotFound($"Order {id} doesn't exist.");
+```
+
+### Your own errors
+
+The seven errors tell the system what to do. To say what happened in your business logic, inherit from one of them:
+
+```csharp
+public sealed record AlreadyShipped(int OrderId) : Conflict($"Order {OrderId} has already shipped.")
+{
+    public override int EventId => 2001;
+}
+
+return new AlreadyShipped(id);
+```
+
+Anything that handles a `Conflict` handles this too, and it is still a 409. A caller that cares can handle it on its own:
+
+```csharp
+AlreadyShipped shipped => $"Order {shipped.OrderId} is on its way",
+Conflict => "Not right now",
+```
+
+Every error has a `Code`, which is the name of its type. It is in the response, and in the logs if you log the error. Override it if the code has to stay the same when the type is renamed:
+
+```csharp
+public override string Code => "orders.already_shipped";
+```
+
+### Event IDs and severity
+
+Every error has an `EventId` and a `Severity` for your logs. Neither is sent to the caller. The library doesn't log anything itself, so how and where you log them is up to the application.
+
+| Error | `EventId` | `Severity` |
+| --- | --- | --- |
+| `Invalid` | 400 | Information |
+| `Forbidden` | 403 | Information |
+| `NotFound` | 404 | Information |
+| `Conflict` | 409 | Information |
+| `Failure` | 422 | Warning |
+| `RateLimited` | 429 | Warning |
+| `Unavailable` | 503 | Error |
+
+Your own errors each need an ID of 1000 or more, and can override `Severity`. ARC003 reports an ID that is missing, or that another error in the same project uses. It can't see other projects, so give each service its own range.
+
+### Handling your own errors
+
+The compiler doesn't say when a `switch` on a `Result<T>` handles `Conflict` and not `AlreadyShipped`, because `Conflict` covers it. The caller then gets the normal handling for a conflict. You can't inherit from `Error` itself, so there are never more than seven kinds.
 
 ## Using a result
 
@@ -58,19 +111,17 @@ if (!Get(id).TryGet(out var order, out var error))
     return error;
 }
 
+// Return early from a Result, which has no value
+if (Delete(id).TryGetError(out var problem))
+{
+    return problem;
+}
+
 // Chain steps, stopping at the first error
 return Get(id).Map(order => order.Quantity);
 ```
 
 `Map` changes the value and `Bind` runs another step that can fail. `MapAsync` and `BindAsync` do the same for async steps.
-
-## When only some errors are possible
-
-Declare a union of exactly those. The error records work in any union.
-
-```csharp
-public union CancelOrderResult(Order, NotFound, Conflict);
-```
 
 ## Warnings and exceptions
 
@@ -108,6 +159,12 @@ catch (BrokenCircuitException ex)
 public Result<Order> Place(PlaceOrder command) => validator.Check(command).Bind(Save);
 ```
 
+To return an error of your own, which inherits from `Invalid`, pass it in and the failures are added to it:
+
+```csharp
+return validator.Check(command, new InvalidOrder());
+```
+
 Use `CheckAsync` for validators with async rules. Only failures with a severity of `Error` count, so a rule marked as a warning doesn't fail the check. Call the validator yourself if you need those.
 
 The codes are FluentValidation's own, such as `NotEmptyValidator`. If a client relies on one, set it with `WithErrorCode`.
@@ -117,32 +174,81 @@ The codes are FluentValidation's own, such as `NotEmptyValidator`. If a client r
 `Arcwire.Results.AspNetCore` turns a result into a minimal API response, with errors as problem details (`Invalid` is 400, `Forbidden` 403, `NotFound` 404, `Conflict` 409, `Failure` 422, `RateLimited` 429 and `Unavailable` 503):
 
 ```csharp
-app.MapGet("/orders/{id:int}", (int id, OrderService orders) => orders.Get(id).ToHttpResult());
+app.MapGet("/orders/{id:int}", (int id, OrderService orders) => orders.Get(id).ToHttp());
 ```
 
-`error.ToProblem()` converts a single error, for endpoints that switch on their own union. An error's details are returned to the caller, so don't put internal information in them.
+Success is always a 200, with the value if there is one. To send something else, choose it after `ToHttp()`:
 
-Every error has the same body, with each detail in `errors`:
+```csharp
+orders.Place(command).ToHttp().Created(order => $"/orders/{order.Id}")  // 201 with its URL
+orders.Queue(command).ToHttp().Accepted()                               // 202, not finished yet
+orders.Update(command).ToHttp().NoContent()                             // 204, leaving the value out
+orders.Invoice(id).ToHttp().As(pdf => TypedResults.File(pdf))           // anything else
+```
+
+These only change the response for success. An error is always sent as problem details.
+
+`error.ToProblem()` converts a single error, for endpoints that `switch` on a result. Messages, details and codes are returned to the caller, so don't put internal information in them.
 
 ```json
 {
   "title": "Conflict",
   "status": 409,
-  "detail": "Only 3 left. We don't deliver there.",
+  "detail": "Order 2 has already shipped.",
+  "code": "AlreadyShipped"
+}
+```
+
+Other properties of your own errors, such as `OrderId`, aren't sent. If the error has details, they are in `errors`:
+
+```json
+{
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "The order isn't valid.",
+  "code": "Invalid",
   "errors": [
-    { "field": "quantity", "message": "Only 3 left.", "code": "stock" },
-    { "field": "postcode", "message": "We don't deliver there." }
+    { "field": "quantity", "message": "Order at least one.", "code": "quantity.min" },
+    { "field": "postcode", "message": "Enter a postcode." }
   ]
 }
 ```
 
+An endpoint can decide that an error isn't one for its caller. Shipping an order twice leaves them with what they asked for, so this returns a 200:
+
+```csharp
+app.MapPost("/orders/{id:int}/shipment", IResult (int id, OrderService orders) =>
+    orders.Ship(id) switch
+    {
+        Success => TypedResults.Ok(new { OrderId = id }),
+        AlreadyShipped shipped => TypedResults.Ok(new { shipped.OrderId }),
+        Error error => error.ToProblem(),
+    });
+```
+
 Field names are converted to camel case to match the JSON, so `Lines[0].Sku` becomes `lines[0].sku`.
 
-This isn't the shape that ASP.NET Core uses for its own validation errors, so a client can't read it as `HttpValidationProblemDetails`. Use `ErrorProblemDetails` instead. `RetryAfter` is sent as a `Retry-After` header.
+This isn't the shape that ASP.NET Core uses for its own validation errors, so a client can't read it as `HttpValidationProblemDetails`. Use `ErrorResponse` instead. `RetryAfter` is sent as a `Retry-After` header.
 
-OpenAPI describes all of the errors for an endpoint that returns `ToHttpResult()`. An endpoint that returns a plain `IResult` has to describe its own, with `ProducesProblem`.
+OpenAPI describes all of the errors for an endpoint that returns `ToHttp()`. An endpoint that returns a plain `IResult` has to describe its own, with `ProducesProblem`.
 
 [samples/Orders](samples/Orders) is a working API that uses all of this.
+
+## Testing with xUnit
+
+`Arcwire.Results.Xunit` adds two assertions to xUnit v3's `Assert`. Each one returns what it found, so you can check it further:
+
+```csharp
+var order = Assert.Success(orders.Get(1));
+Assert.Equal(5, order.Quantity);
+
+var shipped = Assert.Error<AlreadyShipped>(orders.Cancel(2));
+Assert.Equal(2, shipped.OrderId);
+```
+
+`Assert.Error<Conflict>` also accepts an `AlreadyShipped`. If an assertion fails, the message shows the value or the whole error, with its details.
+
+`Assert.IsType<NotFound>(result)` always fails, because it sees the result and not what is inside it.
 
 ## Analysers
 
@@ -152,9 +258,11 @@ The compiler checks `switch` expressions. The package comes with analysers for s
 | --- | --- | --- |
 | ARC001 | Warning | A result that is ignored, so a failure would go unnoticed. Assign it to `_` if that is deliberate |
 | ARC002 | Warning | A `switch` statement that misses a case |
-| ARC003 | Suggestion | Reading `.Value`, which is untyped and may be an error |
+| ARC003 | Warning | An error of your own without an event ID, or with one that another error uses |
+| ARC004 | Warning | An endpoint or controller action that returns a result without `ToHttp()`, so an error would be sent as a 200 |
+| ARC005 | Warning | A `WithDetail` whose copy is dropped, so it does nothing |
 
-They cover `Result<T>`, tasks that return one, and your own unions if one of the cases is an `Error`. Change a severity in `.editorconfig`, such as `dotnet_diagnostic.ARC001.severity = error`.
+They cover `Result`, `Result<T>`, tasks that return one, and your own unions if one of the cases is an `Error`. Change a severity in `.editorconfig`, such as `dotnet_diagnostic.ARC001.severity = error`.
 
 ## Things to know
 
@@ -170,21 +278,22 @@ They cover `Result<T>`, tasks that return one, and your own unions if one of the
 | Ardalis.Result | Arcwire.Results |
 | --- | --- |
 | `Result<T>.Success(value)` | `value` |
-| `Result.Success()` | `new Success()` |
+| `Result.Success()` | `Result.Success` |
 | `Result<T>.NotFound("…")`, and the same for `Conflict`, `Forbidden` and `Unavailable` | `new NotFound("…")` and so on |
-| `Result<T>.Invalid(new ValidationError(id, message))` | `new Invalid(new ErrorDetail(id, message))` |
+| `Result<T>.Invalid(new ValidationError(id, message))` | `new Invalid().WithDetail(id, message)` |
 | `Result<T>.Error("…")` | `new Failure("…")` |
 | `result.Status` and `result.IsSuccess` | `switch`, or `TryGet` |
 | `result.Value` | the value from the `switch` or `TryGet`. Don't use `.Value`, which is the untyped contents of the union |
-| `ToMinimalApiResult()` | `ToHttpResult()` |
+| `ToMinimalApiResult()` and `ToActionResult()` | `ToHttp()`. A controller action returns `IResult` |
+| `Result<T>.Created(value, location)` | `value`, then `.ToHttp().Created(…)` in the endpoint |
+| `Result.NoContent()` | `Result.Success`, then `.ToHttp().NoContent()` in the endpoint |
 
 There is no equivalent of:
 
 - **`CriticalError`:** throw an exception.
 - **`Unauthorized`:** authentication happens before the service is called.
-- **`Created` and `NoContent`:** choose those in the endpoint.
 - **Success messages and validation severity:** see [warnings](#warnings-and-exceptions).
-- **Correlation IDs, paged results and the MVC filters.**
+- **Correlation IDs, paged results and the MVC filters.** ARC004 reports an action that isn't converted.
 
 ## Building
 
