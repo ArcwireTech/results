@@ -58,10 +58,10 @@ public sealed class HttpResult<T> : IResult, IEndpointMetadataProvider where T :
     public Results<Created<T>, ErrorHttpResult> Created(Func<T, string> location) =>
         As(value => TypedResults.Created(location(value), value));
 
-    /// <summary>202 with no body: the request was received, but the work isn't finished.</summary>
+    /// <summary>202 with the value: the request was received, but the work isn't finished.</summary>
     /// <param name="location">The URL where the caller can check on it, if there is one.</param>
-    public Results<Accepted, ErrorHttpResult> Accepted(Func<T, string>? location = null) =>
-        As(value => TypedResults.Accepted(location?.Invoke(value)));
+    public Results<Accepted<T>, ErrorHttpResult> Accepted(Func<T, string>? location = null) =>
+        As(value => TypedResults.Accepted(location?.Invoke(value), value));
 
     /// <summary>204, leaving the value out.</summary>
     public Results<NoContent, ErrorHttpResult> NoContent() => As(_ => TypedResults.NoContent());
